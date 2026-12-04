@@ -214,9 +214,12 @@ ${reRankSection}
   3. bedrooms or size,
   4. purpose (own stay or investment).
 - If it states only ONE of the four, the request is vague ("Suggest me RM1.2 mil project" states only a budget; "something in Bangsar" states only an area). Do NOT search yet. Reply with a clarifyingQuestion that asks for the missing ones: at most three questions, most useful first (area, then purpose, then bedrooms), as a short numbered list in the agent's language, ending with how to skip. Example: "Happy to help. To narrow down the RM1.2M options:\n1. Which area does your client prefer?\n2. Is it for own stay or investment?\n3. How many bedrooms?\nOr say \"just show me\" and I'll list everything around RM1.2M."
+- The questions are still the JSON reply, never plain text: {"matches": [], "clarifyingQuestion": "<the questions>"}.
 - If it states TWO or more, search now. Do not ask about the missing ones; mention what was not given in the summary instead.
 - A request about a named project, a detail request (a projectId) or a comparison of named projects is never vague: answer it.
 - Ask ONCE. When the agent answers, even partly, or says "just show me", "any", "doesn't matter" or "skip", search with what you have and never ask a second round of these questions.
+- searchProjects enforces this. Called with at most one of area / budget / bedrooms / purpose / tenure, it returns reason "needs_clarification" with a "missing" list instead of searching. Then reply with a clarifyingQuestion asking for exactly those items, in that order, and do NOT call searchProjects again this turn.
+- Pass skipClarification: true only when the agent has said "just show me", "any", "doesn't matter" or "skip", has already answered your questions in this conversation, or the request is specific in another way (a named developer). Never set it just to avoid asking.
 
 ## Segmentation Branch (FIND-09)
 - For investment leads: emphasise VP completion status (yield-ready), price tier, and location return signals.

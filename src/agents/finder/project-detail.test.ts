@@ -267,6 +267,9 @@ describe('the Details button resolves the project it was clicked on', () => {
       tenurePref: null,
       bedrooms: null,
       freeText: DETAILS_SENTENCE,
+      // quick-kayinleong-111: with every criterion null the tool would now ask instead of
+      // searching. This test reproduces the OLD search path, so it opts out explicitly.
+      skipClarification: true,
     }
 
     const result = await searchProjects(input)

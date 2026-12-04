@@ -64,7 +64,7 @@ describe('MatchTable — Availability column', () => {
   it('renders in ms and zh with every new string present', () => {
     for (const [msgs, loc] of [[ms, 'ms'], [zh, 'zh']] as const) {
       const html = render([row('a', { availability: 'available', soldOutLayouts: 1, layoutCount: 6 }), row('b', { availability: 'sold_out' })], msgs, loc)
-      const mt = (msgs as { chat: { matchTable: Record<string, string> } }).chat.matchTable
+      const mt = (msgs as unknown as { chat: { matchTable: Record<string, string> } }).chat.matchTable
       expect(html).toContain(mt.availabilityHeader)
       expect(html).toContain(mt.availabilityAvailable)
       expect(html).toContain(mt.availabilitySoldOut)

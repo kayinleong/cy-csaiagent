@@ -242,6 +242,47 @@ function toFinderRow(m: ProjectMatch, locationPref: string | null): FinderRow {
   }
 }
 
+/**
+ * A search held back because the request is vague (quick-kayinleong-111). The bosses' review:
+ * "the AI should prompt more questions clarify with the user.. if the question is vague.. like
+ * 'Suggest me RM 1.2 mil project'". A prompt rule alone asked in only 1 of 3 real runs, so the
+ * tool enforces it: with at most ONE criterion stated, it returns this instead of searching,
+ * and the model turns `missing` into its clarifying question.
+ */
+export type ClarificationNeeded = {
+  found: false
+  reason: 'needs_clarification'
+  /** What the request states, e.g. ['budget']. */
+  stated: string[]
+  /** What to ask for, most useful first, at most three. */
+  missing: string[]
+}
+
+/** The criteria a searchProjects input states, in a fixed order. */
+export function statedCriteria(input: {
+  locationPref: string | null
+  priceMin: number | null
+  priceMax: number | null
+  bedrooms: number | null
+  segment: 'investment' | 'own_stay' | 'unknown'
+  tenurePref?: string | null
+  propertyType?: 'residential' | 'commercial' | 'any'
+}): string[] {
+  const out: string[] = []
+  if (input.locationPref !== null && input.locationPref.trim() !== '') out.push('area')
+  if (input.priceMin !== null || input.priceMax !== null) out.push('budget')
+  if (input.bedrooms !== null) out.push('bedrooms')
+  if (input.segment !== 'unknown') out.push('purpose')
+  if (input.tenurePref != null && input.tenurePref.trim() !== '') out.push('tenure')
+  if (input.propertyType === 'commercial') out.push('property type')
+  return out
+}
+
+/** What to ask for when a request is vague: area, then purpose, then bedrooms, then budget. */
+function missingCriteria(stated: readonly string[]): string[] {
+  return ['area', 'purpose', 'bedrooms', 'budget'].filter((c) => !stated.includes(c)).slice(0, 3)
+}
+
 /** The table rows and Details data of a set of projects, written to the sink (REPLACE). */
 function recordSearchRows(sink: FinderRowSink, matches: ProjectMatch[], locationPref: string | null): void {
   sink.rows = matches.map((m) => toFinderRow(m, locationPref))
@@ -293,6 +334,9 @@ export function makeSearchProjectsTool(userLang: 'en' | 'ms' | 'zh', sink?: Find
       'If the result is no_match or ineligible, deliver the grounded refusal — do NOT invent a project. ' +
       'A no_match may carry `alternatives` the server chose (over budget in the area, or in other areas ' +
       'within budget): present them only as labelled alternatives, never as matches. ' +
+      'If the request states at most one of area / budget / bedrooms / purpose / tenure, the tool returns ' +
+      'needs_clarification with the missing items instead of searching: then ask for them in a ' +
+      'clarifyingQuestion and do not call the tool again this turn. ' +
       'The top matches already include their shareable collateral inline, so you do NOT need to call ' +
       'fetchCollateral for them — use what is attached.',
     inputSchema: z.object({
@@ -324,12 +368,26 @@ export function makeSearchProjectsTool(userLang: 'en' | 'ms' | 'zh', sink?: Find
             'either is fine ("any"). Omitted means "residential".',
         ),
       freeText: z.string().describe('Raw pasted criteria text — feeds the semantic re-rank vector.'),
+      skipClarification: z
+        .boolean()
+        .optional()
+        .describe(
+          'Set true ONLY when the agent has said "just show me" / "any" / "doesn\'t matter" / "skip", has ' +
+            'already answered your clarifying questions in this conversation, or the request is specific in ' +
+            'another way (a named developer). Never set it to avoid asking. Omitted means false.',
+        ),
     }),
-    execute: async (input): Promise<SearchResult | ToolFailure> =>
+    execute: async (input): Promise<SearchResult | ClarificationNeeded | ToolFailure> =>
       // READ-ONLY: calls searchProjects, no Firestore writes.
       // Infra errors (Gemini embed auth, Firestore, network) are caught and returned
       // as a grounded inventory_unavailable signal instead of a raw provider error.
-      runReadOnly('searchProjects', async () => {
+      runReadOnly('searchProjects', async (): Promise<SearchResult | ClarificationNeeded> => {
+        // quick-kayinleong-111: a vague request is asked about, not searched.
+        const stated = statedCriteria(input)
+        if (stated.length <= 1 && input.skipClarification !== true) {
+          if (sink) recordSearchRows(sink, [], input.locationPref)
+          return { found: false, reason: 'needs_clarification', stated, missing: missingCriteria(stated) }
+        }
         const result = await searchProjects({
           segment: input.segment,
           priceMin: input.priceMin,

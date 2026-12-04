@@ -582,3 +582,46 @@ describe('searchProjects tool: availability reaches the table row', () => {
     expect(sink.rows.every((r) => FinderRowSchema.safeParse(r).success)).toBe(true)
   })
 })
+
+// ─── quick-kayinleong-111: a vague request is asked about, not searched ────────
+describe('searchProjects tool: vague requests', () => {
+  beforeEach(() => {
+    mocks.mockSearchProjects.mockReset()
+    mocks.mockSearchProjects.mockResolvedValue(BIG_RESULT)
+  })
+
+  const VAGUE = { ...INPUT, locationPref: null, priceMax: 1_200_000, freeText: 'Suggest me RM 1.2 mil project' }
+
+  it('THE REPORTED CASE: a budget alone returns needs_clarification and never searches', async () => {
+    const sink: FinderRowSink = { rows: [makeMatch(9) as never] }
+    const t = makeSearchProjectsTool('en', sink)
+    const execute = t.execute as NonNullable<typeof t.execute>
+    const out = await execute(VAGUE, {} as never)
+    expect(out).toEqual({ found: false, reason: 'needs_clarification', stated: ['budget'], missing: ['area', 'purpose', 'bedrooms'] })
+    expect(mocks.mockSearchProjects).not.toHaveBeenCalled()
+    // No table for a question.
+    expect(sink.rows).toEqual([])
+  })
+
+  it('nothing stated asks for the first three; two stated searches', async () => {
+    const t = makeSearchProjectsTool('en')
+    const execute = t.execute as NonNullable<typeof t.execute>
+    const none = await execute({ ...VAGUE, priceMax: null }, {} as never)
+    expect(none).toMatchObject({ reason: 'needs_clarification', missing: ['area', 'purpose', 'bedrooms'] })
+    await execute({ ...VAGUE, locationPref: 'Bangsar' }, {} as never)
+    expect(mocks.mockSearchProjects).toHaveBeenCalledTimes(1)
+  })
+
+  it('skipClarification searches a vague request ("just show me")', async () => {
+    const t = makeSearchProjectsTool('en')
+    const execute = t.execute as NonNullable<typeof t.execute>
+    await execute({ ...VAGUE, skipClarification: true }, {} as never)
+    expect(mocks.mockSearchProjects).toHaveBeenCalledTimes(1)
+  })
+
+  it('statedCriteria counts purpose, tenure and a commercial property type', async () => {
+    const { statedCriteria } = await import('./tools')
+    expect(statedCriteria({ locationPref: null, priceMin: null, priceMax: null, bedrooms: null, segment: 'investment', tenurePref: 'freehold' })).toEqual(['purpose', 'tenure'])
+    expect(statedCriteria({ locationPref: '  ', priceMin: null, priceMax: null, bedrooms: 3, segment: 'unknown', propertyType: 'commercial' })).toEqual(['bedrooms', 'property type'])
+  })
+})
