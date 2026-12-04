@@ -9,7 +9,7 @@
  *   1. requireUser(req)        → 401 if unauthenticated        (T-01-37)
  *   2. ratelimit.check(uid)    → 429 if over budget            (T-01-39)
  *   3. pseudonymize + assertRedacted → 422 if PII not redacted (T-01-38, T-03-26)
- *   4. routeAsync(messages)    → 'coach' or 'finder' (D-01, 03-07)
+ *   4. pillar = 'finder' always (quick-kayinleong-111; the router is no longer consulted)
  *   5. dispatch: coachAgent or finderAgent (based on pillar)
  *   6. streamText(...)         → model call (only reaches here if all gates pass)
  *   7. onFinish: appendMessage (with routeDecision D-02) + finderSlot write (FIND-05/08)
@@ -41,7 +41,6 @@ import * as ratelimit from '@/src/ratelimit'
 import { RateLimitError } from '@/src/ratelimit'
 import { pseudonymize, assertRedacted, PdpaViolationError } from '@/src/audit'
 import * as audit from '@/src/audit'
-import { routeAsync } from '@/src/router'
 import { coachAgent } from '@/src/agents/coach'
 import { finderAgent } from '@/src/agents/finder'
 import { replyAgent } from '@/src/agents/reply'
@@ -552,17 +551,17 @@ export async function POST(req: Request): Promise<Response> {
     throw err
   }
 
-  // ── GATE 4: routeAsync → pillar decision (D-01, 03-07) ─────────────────────
-  // Phase 3: heuristic-first → LLM classifier fallback (override chip wins).
-  // routeAsync is the async version that activates the LLM classifier for
-  // ambiguous conversations (replaces the sync route() call from Phase 1).
-  const decision = await routeAsync(
-    messages.map((m) => ({ role: m.role, content: m.content })),
-    { override },
-  )
-  const pillar = decision.pillar
+  // ── GATE 4: pillar decision — ALWAYS the Finder (quick-kayinleong-111) ──────
+  // The chat is Finder-only (agent focus group): every message goes to the property-search
+  // agent. The router is deliberately NOT called any more — routeAsync can spend an LLM
+  // classifier call, and its whole purpose (landing on Coach/Reply) is exactly what must not
+  // happen. `override` is still parsed and validated above so an old cached client that
+  // still sends one keeps working, but it never influences the decision.
+  // "Talk to my coach" is a separate flow (requestHandoff) and is unaffected.
+  void override
+  const pillar = 'finder' as 'coach' | 'finder' | 'reply'
   // routeDecision encodes pillar:reason for observability + eval (D-02, T-03-27)
-  const routeDecision = `${pillar}:${decision.reason}`
+  const routeDecision = `${pillar}:finder_only`
 
   // ── Finder budget carve-out (quick-kayinleong-106) ──────────────────────────
   // The strict GATE-3 result above masks EVERY RM figure, which made a property budget

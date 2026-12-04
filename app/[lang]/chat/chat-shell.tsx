@@ -27,10 +27,9 @@ import { useState, useEffect, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 import { MessageList } from './message-list'
 import { ChatInput, type SubmittedSuggestion } from './chat-input'
-import { ChatHeader, type LangOverride, type PillarOverride } from './chat-header'
+import { ChatHeader, type LangOverride } from './chat-header'
 import { DisclosureModal } from './disclosure-modal'
 import { ConversationList } from './conversation-list'
-import { LeadSelector } from './lead-selector'
 import { HeroEmptyState } from './hero-empty-state'
 import { loadConversationMessages } from './load-conversation-messages'
 import { clientAuth } from '@/src/firebase/client'
@@ -92,25 +91,6 @@ export function ChatShell({ placeholder, sendLabel }: ChatShellProps) {
   // undefined = auto-detect (franc-min per-message detection in the route).
   // 'en' | 'ms' | 'zh' = pinned language from the header chip.
   const [langOverride, setLangOverride] = useState<LangOverride | undefined>(undefined)
-
-  // ── Pillar override (FIND-11 / Phase 4 Surface 3) ───────────────────────────
-  // undefined = Auto (routeAsync decides). 'coach' | 'finder' | 'reply' = pinned.
-  const [pillarOverride, setPillarOverride] = useState<PillarOverride | undefined>(undefined)
-
-  // ── Lead selection (D-07) ────────────────────────────────────────────────────
-  // Reply turns REQUIRE a leadId. undefined = no active lead → the lead-selector
-  // blocks dispatch until the agent picks one (HR-3, no auto-inference).
-  const [leadId, setLeadId] = useState<string | undefined>(undefined)
-  const [leadSelectorOpen, setLeadSelectorOpen] = useState(false)
-  /**
-   * The message a Reply turn was blocked on, held until a lead is picked
-   * (quick-kayinleong-077).
-   *
-   * This was a bare boolean that the component voided out with a comment calling auto-resume
-   * "reserved" — so the agent had to press Send a second time, and in Auto they got a bare
-   * error instead of a picker. Holding the TEXT is what lets the pick dispatch it.
-   */
-  const [pendingReplyText, setPendingReplyText] = useState<string | null>(null)
 
   // ── Conversation history drawer (CHAT-07) ────────────────────────────────────
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -204,75 +184,12 @@ export function ChatShell({ placeholder, sendLabel }: ChatShellProps) {
     setActiveCid(newConversationId())
     setHistoryMessages([])
     setMessages([])
-    // Clear the pinned pillar (quick-kayinleong-046). It used to survive into the new
-    // conversation, so a session that had once touched Finder kept routing every later
-    // question — including onboarding questions — to Finder.
-    setPillarOverride(undefined)
   }
 
-  // Tapping a hero suggestion card: pin the card's pillar, then dispatch its
-  // prompt. Reply cards with no active lead flow through the lead-selector gate.
-  const handleSuggestion = (prompt: string, pillar: PillarOverride) => {
-    // Carry the pillar ON the suggestion instead of pinning it into pillarOverride
-    // (quick-kayinleong-046). Pinning made the card's pillar sticky for the rest of the
-    // session with nothing ever clearing it: tap a Finder card, then ask "walk me
-    // through running my first Meta ad" and Finder answered "that falls outside what
-    // I'm set up to assist with" — the reported broken onboarding. The card is still
-    // deterministic for its own send; it just no longer hijacks later turns.
-    setSubmittedSuggestion({ id: Date.now(), text: prompt, pillar })
-  }
-
-  // ── Reply lead gate (D-07) ────────────────────────────────────────────────────
-  // Return false to BLOCK dispatch: a Reply turn (override === 'reply') with no
-  // active leadId opens the lead-selector before any send. All other turns proceed.
-  const handleBeforeSend = (text: string, pillar?: PillarOverride): boolean => {
-    // `pillar` is the pillar THIS dispatch will actually use (a hero card's pillar, or
-    // the header chip). Falls back to the chip for direct sends.
-    const effective = pillar ?? pillarOverride
-    if (effective === 'reply' && !leadId) {
-      // Hold the text so the pick can dispatch it (quick-kayinleong-077). Before this it
-      // was left sitting in the input and the agent had to press Send a second time.
-      setPendingReplyText(text)
-      setLeadSelectorOpen(true)
-      return false // block — dispatch resumes after the agent picks a lead
-    }
-    return true
-  }
-
-  /**
-   * The SERVER refused a Reply turn for want of a lead (D-07, HTTP 400).
-   *
-   * This is the AUTO case, which `handleBeforeSend` structurally cannot catch: the router
-   * decides the pillar server-side, so the client had no idea this was a Reply turn until
-   * the 400 came back. The agent never chose Reply, so a generic error told them nothing
-   * about the lead they were supposed to attach (quick-kayinleong-077).
-   */
-  const handleLeadRequired = (text: string) => {
-    setPendingReplyText(text)
-    setLeadSelectorOpen(true)
-  }
-
-  const handleLeadPicked = (picked: string) => {
-    setLeadId(picked)
-    setLeadSelectorOpen(false)
-
-    // Send it for them. Reusing the hero-card dispatch path (submittedSuggestion seeds the
-    // input and fires) rather than adding a second one — and pinning 'reply' because that
-    // is what the turn was, whether the agent chose it or the router did.
-    //
-    // `leadId` is set in the same batch, so it is current by the time the dispatch effect
-    // in ChatInput reads the prop.
-    if (pendingReplyText) {
-      setSubmittedSuggestion({ id: Date.now(), text: pendingReplyText, pillar: 'reply' })
-      setPendingReplyText(null)
-    }
-  }
-
-  const handleLeadSelectorCancel = () => {
-    setLeadSelectorOpen(false)
-    // Cancel = no lead picked → no dispatch. Drop the held text so a later, unrelated
-    // Reply turn cannot resurrect it.
-    setPendingReplyText(null)
+  // Tapping a hero suggestion card (or a Finder row's "Details" button): dispatch its prompt.
+  // Every turn goes to the Finder (quick-kayinleong-111), so there is no pillar to carry.
+  const handleSuggestion = (prompt: string) => {
+    setSubmittedSuggestion({ id: Date.now(), text: prompt })
   }
 
   return (
@@ -290,22 +207,11 @@ export function ChatShell({ placeholder, sendLabel }: ChatShellProps) {
         onNewConversation={handleNewConversation}
       />
 
-      {/* ── Reply lead-selector (D-07 / Surface 2) ──────────────────────────────
-          Opens when a Reply dispatch is attempted with no active leadId. Picking
-          a lead sets leadId; dismissing cancels (no dispatch). HR-3: explicit pick. */}
-      <LeadSelector
-        open={leadSelectorOpen}
-        onCancel={handleLeadSelectorCancel}
-        onPick={handleLeadPicked}
-      />
-
-      {/* ── Sticky chat header (CHAT-05/06/08/FIND-11) ─────────────────────── */}
+      {/* ── Sticky chat header (CHAT-05/06/08) ─────────────────────── */}
       <ChatHeader
         conversationId={activeCid}
         langOverride={langOverride}
         onLangOverride={setLangOverride}
-        pillarOverride={pillarOverride}
-        onPillarOverride={setPillarOverride}
         onOpenHistory={() => setHistoryOpen(true)}
       />
 
@@ -319,8 +225,8 @@ export function ChatShell({ placeholder, sendLabel }: ChatShellProps) {
           // A Finder table row's "Details" button (quick-kayinleong-085). Reuses the
           // existing one-shot suggestion path exactly — handleSuggestion sets
           // submittedSuggestion, which chat-input.tsx picks up by id and dispatches with
-          // that pillar for that send only. No new dispatch mechanism.
-          onAsk={(prompt) => handleSuggestion(prompt, 'finder')}
+          // No new dispatch mechanism.
+          onAsk={handleSuggestion}
           className="flex-1"
         />
       )}
@@ -332,10 +238,6 @@ export function ChatShell({ placeholder, sendLabel }: ChatShellProps) {
         initialMessages={historyMessages}
         conversationId={activeCid || undefined}
         langOverride={langOverride}
-        pillarOverride={pillarOverride}
-        leadId={leadId}
-        onBeforeSend={handleBeforeSend}
-        onLeadRequired={handleLeadRequired}
         submittedSuggestion={submittedSuggestion}
         placeholder={placeholder}
         sendLabel={sendLabel}

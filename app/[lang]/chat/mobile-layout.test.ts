@@ -1,5 +1,6 @@
 /**
- * mobile-layout.test.ts — the two non-obvious mobile fixes (quick-kayinleong-081).
+ * mobile-layout.test.ts — mobile layout pins (quick-kayinleong-081; header section rewritten
+ * in quick-kayinleong-111 when the mode switch was removed).
  *
  * Both were found by driving a real 375x812 viewport, and both are the kind of class that
  * looks removable during a tidy-up. These are source assertions, which is honest for CSS —
@@ -14,34 +15,30 @@ const HEADER = readFileSync(new URL('./chat-header.tsx', import.meta.url), 'utf8
 const LIST = readFileSync(new URL('./conversation-list.tsx', import.meta.url), 'utf8')
 
 describe('chat header at 375px', () => {
-  it('gives the pillar strip its own row only on genuinely narrow screens', () => {
-    expect(HEADER).toContain('order-last flex min-w-0 basis-full justify-center')
+  // quick-kayinleong-111: the Auto / Coach / Finder / Reply strip is gone, so the header is
+  // ONE fixed-height row at every width — there is nothing left to wrap onto a second row.
+  // The wrap/order/basis rules from quick-081/082/083 existed only for that strip.
+  it('is a single non-wrapping row at every width', () => {
+    expect(HEADER).toContain('mx-auto flex h-14 max-w-6xl items-center justify-between')
+    expect(HEADER).not.toContain('flex-wrap')
+    expect(HEADER).not.toContain('order-last')
+    expect(HEADER).not.toContain('basis-full')
+    expect(HEADER).not.toContain('min-[400px]')
   })
 
-  it('gates the wrap at 400px, NOT at sm', () => {
-    // The bug this pins. quick-082 gated on `sm`, and Tailwind's `sm` is 640px — so a 440px
-    // iPhone 16 Pro Max got a two-row header despite fitting one comfortably. Measured after
-    // the fix: 399px -> two rows, 400px -> one row, 56px tall, no overflow.
-    expect(HEADER).toContain('min-[400px]:flex-nowrap')
-    expect(HEADER).toContain('min-[400px]:order-none min-[400px]:basis-0 min-[400px]:flex-1')
-    expect(HEADER).toContain('min-[400px]:flex-none')
+  it('has no mode switch to squeeze in', () => {
+    expect(HEADER).not.toContain('ToggleGroup')
+    expect(HEADER).not.toContain('pillarOverride')
   })
 
-  it('does not gate the wrap on sm anywhere', () => {
-    // A stray sm:-gated wrap rule would reintroduce the 440px regression.
-    expect(HEADER).not.toContain('sm:flex-nowrap')
-    expect(HEADER).not.toContain('sm:basis-0')
-  })
-
-  it('lets the header grow when it wraps', () => {
-    // A fixed h-14 would clip the second row rather than making room for it.
-    expect(HEADER).toContain('min-h-14')
-    expect(HEADER).toContain('flex-wrap')
-    expect(HEADER).toContain('min-[400px]:h-14')
+  it('lets the left cluster shrink and the right cluster hold its size', () => {
+    // min-w-0 on the left lets the badge/title truncate instead of pushing the page wider;
+    // shrink-0 on the right keeps coach + sign-out tappable at 375px.
+    expect(HEADER).toContain('flex min-w-0 items-center gap-2')
+    expect(HEADER).toContain('flex shrink-0 items-center gap-1 sm:gap-2')
   })
 
   it('makes "Talk to my coach" icon-only on mobile', () => {
-    // ~135px of a 375px header, taken from the primary control.
     expect(HEADER).toContain('sm:h-8 sm:w-auto sm:px-3')
     expect(HEADER).toMatch(/<span className="hidden sm:inline">\{t\('talkToCoach'\)\}<\/span>/)
     // Icon-only still has to be announced.
@@ -49,7 +46,7 @@ describe('chat header at 375px', () => {
   })
 
   it('keeps the AI badge on mobile — CHAT-05 requires it to be persistent', () => {
-    // The decorative logo was the thing dropped to make room, not the disclosure.
+    // The decorative logo is what is dropped on mobile, not the disclosure.
     expect(HEADER).toContain("t('aiBadge')")
     expect(HEADER).not.toMatch(/hidden[^"']*sm:(flex|block)[^"']*"[^>]*>\s*\{t\('aiBadge'\)/)
   })

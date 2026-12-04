@@ -1,10 +1,12 @@
 /**
- * lead-required.test.ts — the "pick a lead" handoff (quick-kayinleong-077).
+ * lead-required.test.ts — what is left of the "pick a lead" handoff
+ * (quick-kayinleong-077/079), after quick-kayinleong-111 made the chat Finder-only.
  *
- * A Reply turn with no lead attached is refused by the route (D-07 fail-closed, HTTP 400).
- * In AUTO the agent never chose Reply — the router did — so a generic error toast told them
- * nothing about the lead they were supposed to attach. The client now matches this exact
- * error and opens the lead picker instead.
+ * REWRITTEN. The Reply lead gate (client picker, held text, auto-resend, the 400 handler)
+ * was removed along with the Reply pillar's only way in; the route can no longer return the
+ * leadId-required 400 because the pillar is always 'finder'. What still matters:
+ *   - the wire string is one shared constant (the Reply branch is kept in route.ts), and
+ *   - the assistantMsgId temporal-dead-zone guard, which protects chat-input.tsx generally.
  */
 
 import { describe, it, expect } from 'vitest'
@@ -16,16 +18,9 @@ const INPUT = readFileSync(new URL('./chat-input.tsx', import.meta.url), 'utf8')
 const SHELL = readFileSync(new URL('./chat-shell.tsx', import.meta.url), 'utf8')
 
 describe('LEAD_REQUIRED_ERROR is one shared string', () => {
-  it('is what the route emits — not a second hand-typed copy', () => {
-    // The client COMPARES against this. Two hand-maintained copies of a string one side
-    // emits and the other matches is a silent break waiting to happen.
+  it('is what the route emits — not a hand-typed copy', () => {
     expect(ROUTE).toContain('error: LEAD_REQUIRED_ERROR')
     expect(ROUTE).not.toMatch(/error: 'leadId required for reply'/)
-  })
-
-  it('is what the client matches on', () => {
-    expect(INPUT).toContain('body.error === LEAD_REQUIRED_ERROR')
-    expect(INPUT).toContain("from '@/src/agents/reply/schema'")
   })
 
   it('has not drifted from the wire value the route has always sent', () => {
@@ -33,25 +28,26 @@ describe('LEAD_REQUIRED_ERROR is one shared string', () => {
   })
 })
 
-describe('the 400 opens the lead picker instead of a generic error', () => {
-  it('the client hands the blocked text to the shell', () => {
-    expect(INPUT).toContain('onLeadRequired(text)')
+describe('the client no longer has a lead-required handoff', () => {
+  it('chat-input does not match on the error or take onLeadRequired / onBeforeSend', () => {
+    expect(INPUT).not.toContain('LEAD_REQUIRED_ERROR')
+    expect(INPUT).not.toContain('onLeadRequired')
+    expect(INPUT).not.toContain('onBeforeSend')
   })
 
+  it('the shell holds no pending-reply text or lead picker', () => {
+    expect(SHELL).not.toContain('pendingReplyText')
+    expect(SHELL).not.toContain('handleLeadRequired')
+    expect(SHELL).not.toContain('LeadSelector')
+  })
+})
+
+describe('chat-input ordering guard', () => {
   it('never touches assistantMsgId before it is declared (quick-kayinleong-079)', () => {
-    // THE BUG THIS REPLACES. quick-077 removed an "empty assistant placeholder" here by id,
-    // but the placeholder is created BELOW the error block — so the reference sat in
-    // assistantMsgId's temporal dead zone, threw ReferenceError on every call, and the outer
-    // catch turned it into "Something went wrong. Please try again."
-    //
-    // tsc allowed it: the reference was inside a setMessages callback, and TS cannot know
-    // when a callback runs, so TDZ is not a compile error there.
-    //
-    // The test it replaces asserted the source CONTAINED that line — which proved it was
-    // present, something never in doubt, and could not tell me it threw. This one compares
-    // positions, which is what actually matters.
-    // Comments are stripped first — several of them mention the identifier precisely
-    // because they explain this bug, and a prose mention is not a reference.
+    // quick-077 removed an "empty assistant placeholder" by id in an error block that sits
+    // ABOVE the declaration — a temporal dead zone that threw ReferenceError on every call.
+    // tsc allows it inside a setMessages callback, so compare positions. Comments are
+    // stripped first: several mention the identifier precisely because they explain this.
     const code = INPUT.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
 
     const declaration = code.indexOf('const assistantMsgId =')
@@ -60,71 +56,25 @@ describe('the 400 opens the lead picker instead of a generic error', () => {
     const firstUse = code.indexOf('assistantMsgId')
     expect(
       firstUse,
-      `assistantMsgId is used at ${firstUse}, before its declaration at ${declaration} — ` +
-        'that is a temporal dead zone and throws at runtime',
+      `assistantMsgId is used at ${firstUse}, before its declaration at ${declaration}`,
     ).toBe(declaration + 'const '.length)
   })
 
   it('ChatInput FORWARDS every prop useChatStream asks for (quick-kayinleong-079)', () => {
-    // THE BUG THIS CATCHES, and it is the second false-confidence miss in a row.
-    //
-    // chat-input.tsx has TWO components: useChatStream (which does the work) and ChatInput
-    // (which wraps it). ChatInput hand-lists what it forwards. quick-077 added
-    // `onLeadRequired` to ChatInputProps, to useChatStream's signature, and to the shell's
-    // JSX — all three greppable, all three asserted, all three passing — but never to
-    // ChatInput's forwarding list. So the prop reached ChatInput and stopped, and the
-    // handler read `undefined`. Proven in a browser: `hasCallback: undefined`.
-    //
-    // tsc cannot catch it: an optional prop that is simply not destructured is legal.
-    //
-    // So instead of grepping for a line, compare the two lists.
-    const picked = INPUT.match(/\}: Pick<\s*ChatInputProps,([\s\S]*?)>\s*\)/)
-    expect(picked, 'could not find useChatStream\'s Pick<> prop list').toBeTruthy()
-    const consumed = [...picked![1].matchAll(/'([^']+)'/g)].map((m) => m[1])
-    expect(consumed.length).toBeGreaterThan(5)
+    // ChatInput hand-lists what it forwards to useChatStream; an optional prop that is not
+    // forwarded is legal TypeScript and silently reads `undefined`. Check each destructured
+    // prop of useChatStream appears in the useChatStream({...}) call inside ChatInput.
+    const hook = INPUT.slice(INPUT.indexOf('function useChatStream('))
+    const params = hook.slice(hook.indexOf('({') + 2, hook.indexOf('}: Pick<'))
+    const wanted = params.split(',').map((x) => x.trim().split(/[\s=:]/)[0]).filter(Boolean)
+    expect(wanted.length).toBeGreaterThan(3)
 
-    // Anchored on `= useChatStream({` — the CALL. Matching bare `useChatStream({` finds the
-    // hook's own DECLARATION first, and then the check compares the prop list against
-    // itself and can never fail. It did exactly that on the first attempt.
-    const call = INPUT.match(/=\s*useChatStream\(\{([\s\S]*?)\n  \}\)/)
-    expect(call, 'could not find the useChatStream CALL site').toBeTruthy()
-    const forwarded = call![1]
-    expect(forwarded, 'matched the declaration, not the call').not.toContain('Pick<')
-
-    const dropped = consumed.filter((prop) => !new RegExp(`\\b${prop}\\b`).test(forwarded))
-    expect(
-      dropped,
-      `ChatInput does not forward: ${dropped.join(', ')} — useChatStream will read undefined`,
-    ).toEqual([])
-  })
-
-  it('the shell opens the picker on the server-side refusal', () => {
-    expect(SHELL).toContain('const handleLeadRequired = (text: string)')
-    expect(SHELL).toContain('onLeadRequired={handleLeadRequired}')
-  })
-})
-
-describe('picking a lead sends the message automatically', () => {
-  it('holds the TEXT, not just a boolean flag', () => {
-    // It was `pendingReplySend` (boolean) with `void pendingReplySend // reserved for an
-    // auto-resume affordance; currently re-send is manual` — the agent had to press Send
-    // twice. Holding the text is what makes the resume possible.
-    expect(SHELL).toContain('pendingReplyText')
-    // The old boolean is gone from the CODE. It survives in a comment that explains what
-    // it used to do, which is worth keeping — so assert on usage, not on the word.
-    expect(SHELL).not.toContain('setPendingReplySend')
-    expect(SHELL).not.toContain('void pendingReplySend //')
-  })
-
-  it('dispatches through the existing hero-card path, pinned to reply', () => {
-    expect(SHELL).toMatch(/setSubmittedSuggestion\(\{[\s\S]*?text: pendingReplyText[\s\S]*?pillar: 'reply'/)
-  })
-
-  it('drops the held text on cancel, so it cannot resurface on a later turn', () => {
-    expect(SHELL).toMatch(/handleLeadSelectorCancel[\s\S]{0,320}setPendingReplyText\(null\)/)
-  })
-
-  it('still blocks a manually-chosen Reply with no lead, and holds that text too', () => {
-    expect(SHELL).toMatch(/effective === 'reply' && !leadId[\s\S]{0,260}setPendingReplyText\(text\)/)
+    const callStart = INPUT.indexOf('useChatStream({', INPUT.indexOf('export function ChatInput'))
+    const call = INPUT.slice(callStart, INPUT.indexOf('})', callStart))
+    for (const name of wanted) {
+      expect(call, `ChatInput does not forward ${name} to useChatStream`).toMatch(
+        new RegExp(`\\b${name}\\b`),
+      )
+    }
   })
 })

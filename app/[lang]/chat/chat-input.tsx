@@ -32,7 +32,6 @@ import { scrubPdpaTokens } from '@/src/audit/scrub'
 import { toast } from 'sonner'
 import { useRouter, useParams } from 'next/navigation'
 import { signInUrlFor } from '@/src/auth/next-path'
-import { LEAD_REQUIRED_ERROR } from '@/src/agents/reply/schema'
 import { loadConversationMessages } from './load-conversation-messages'
 import { clientAuth } from '@/src/firebase/client'
 import { Textarea } from '@/components/ui/textarea'
@@ -41,7 +40,6 @@ import { cn } from '@/lib/utils'
 import type { ChatMessage } from './message-list'
 import type { FinderRow, MatchSummary, ProjectSheet } from '@/src/agents/finder/schema'
 import {
-  decodeReplyOutput,
   decodeFinderOutput,
   attachCollateral,
   attachFinderRows,
@@ -63,16 +61,6 @@ import {
 export interface SubmittedSuggestion {
   id: number
   text: string
-  /**
-   * Pillar this card is FOR, applied to this dispatch only (quick-kayinleong-046).
-   *
-   * Hero cards used to call setPillarOverride, which pinned the pillar for the rest of
-   * the session and was never cleared — so after tapping a Finder card, a follow-up
-   * coaching question ("walk me through my first Meta ad") was still routed to Finder
-   * and answered with "that's outside what I'm set up to assist with". Carrying the
-   * pillar on the suggestion keeps the card deterministic without making it sticky.
-   */
-  pillar?: 'coach' | 'finder' | 'reply'
 }
 
 interface ChatInputProps {
@@ -98,34 +86,13 @@ interface ChatInputProps {
    */
   langOverride?: 'en' | 'ms' | 'zh'
   /**
-   * Pillar override from the chat-header pillar chip (FIND-11 / Phase 4 Surface 3).
-   * When set, skips the heuristic/LLM router and forces the named pillar.
-   * Undefined = Auto (router decides). Reply added Phase 4 (D-02).
-   */
-  pillarOverride?: 'coach' | 'finder' | 'reply'
-  /**
    * The current lead ID — threaded into the POST body for Finder finderSlot
-   * persistence (FIND-05/08) and required for the Reply path (D-07).
+   * persistence (FIND-05/08).
    */
   leadId?: string
   /**
-   * Reply lead gate (D-07). Called BEFORE dispatch with the trimmed text. Return
-   * `false` to BLOCK dispatch (e.g. a Reply turn with no leadId → chat-shell opens
-   * the lead-selector). Return `true` (or omit the prop) to proceed. The blocked
-   * text is preserved in the input so dispatch can resume after a lead is picked.
-   */
-  onBeforeSend?: (text: string, pillar?: 'coach' | 'finder' | 'reply') => boolean
-  /**
-   * The server refused a Reply turn because no lead is attached (D-07, HTTP 400).
-   *
-   * Only the SERVER knows the pillar in Auto mode, so `onBeforeSend` — which runs
-   * client-side off the chip or hero card — cannot catch this case. The shell opens the
-   * lead picker and re-dispatches `text` once a lead is chosen (quick-kayinleong-077).
-   */
-  onLeadRequired?: (text: string) => void
-  /**
    * One-shot suggestion send (redesign). When this changes to a new id, the input
-   * seeds the text and dispatches it (subject to the same onBeforeSend gate).
+   * seeds the text and dispatches it.
    */
   submittedSuggestion?: SubmittedSuggestion
   /** i18n copy */
@@ -141,10 +108,7 @@ function useChatStream({
   initialMessages = [],
   conversationId,
   langOverride,
-  pillarOverride,
   leadId,
-  onBeforeSend,
-  onLeadRequired,
   submittedSuggestion,
 }: Pick<
   ChatInputProps,
@@ -153,10 +117,7 @@ function useChatStream({
   | 'initialMessages'
   | 'conversationId'
   | 'langOverride'
-  | 'pillarOverride'
   | 'leadId'
-  | 'onBeforeSend'
-  | 'onLeadRequired'
   | 'submittedSuggestion'
 >) {
   // Localized copy for the failed-turn bubble. Reuses the existing `chat.error` key
@@ -220,26 +181,11 @@ function useChatStream({
 
   const sendMessage = useCallback(async (
     textOverride?: string,
-    pillarForTurn?: 'coach' | 'finder' | 'reply',
   ) => {
     // textOverride lets a suggestion card dispatch its prompt without waiting on
     // the async setInput state to settle (avoids a stale-input race).
     const text = (textOverride ?? input).trim()
     if (!text || isStreaming) return
-
-    // Pillar for THIS dispatch only: a hero card's pillar wins for its own send, then
-    // routing reverts to the header chip (or Auto). quick-kayinleong-046 — see
-    // SubmittedSuggestion.pillar.
-    const effectivePillar = pillarForTurn ?? pillarOverride
-
-    // Reply lead gate (D-07): give the parent a chance to BLOCK dispatch — e.g. a
-    // Reply turn with no leadId opens the lead-selector instead of sending. The
-    // input text is intentionally NOT cleared here so dispatch can resume after a
-    // lead is picked. The effective pillar is passed so the gate sees the pillar this
-    // turn will ACTUALLY use, not just the persistent chip.
-    if (onBeforeSend && onBeforeSend(text, effectivePillar) === false) {
-      return
-    }
 
     // Optimistically add the user message
     const userMsg: ChatMessage = {
@@ -273,23 +219,22 @@ function useChatStream({
 
       // POST to /api/chat with Bearer auth
       // langOverride: passed when the user has pinned a language via the header chip (CHAT-08)
-      // override:     pillar override from the header chip (FIND-11) — 'coach' | 'finder' | undefined
+      // override:     always 'finder' — the chat is Finder-only (quick-kayinleong-111). The
+      //               server ignores it, but an older deployed server still honours it.
       // leadId:       current lead ID for Finder finderSlot persistence (FIND-05/08)
       const requestBody: {
         messages: Array<{ role: string; content: string }>
         cid: string
         langOverride?: 'en' | 'ms' | 'zh'
-        override?: 'coach' | 'finder' | 'reply'
+        override: 'finder'
         leadId?: string
       } = {
         messages: nextMessages.map((m) => ({ role: m.role, content: m.content })),
         cid: cidRef.current,
+        override: 'finder',
       }
       if (langOverride) {
         requestBody.langOverride = langOverride
-      }
-      if (effectivePillar) {
-        requestBody.override = effectivePillar
       }
       if (leadId) {
         requestBody.leadId = leadId
@@ -306,27 +251,6 @@ function useChatStream({
 
       if (!response.ok) {
         const status = response.status
-
-        // A Reply turn with no lead attached (D-07). Not an error the agent can act on
-        // from a toast — they need to pick a lead, and in Auto they never chose Reply at
-        // all (quick-kayinleong-077). Hand it to the shell, which opens the picker and
-        // re-sends this exact text once a lead is chosen.
-        if (status === 400) {
-          const body = (await response.json().catch(() => ({}))) as { error?: string }
-          if (body.error === LEAD_REQUIRED_ERROR && onLeadRequired) {
-            // Nothing to clean up: the assistant placeholder is created BELOW this block,
-            // so on a non-ok response it does not exist yet.
-            //
-            // quick-kayinleong-079: quick-077 removed a placeholder here by id, and
-            // `assistantMsgId` is declared further down — so the reference sat in its
-            // temporal dead zone, threw ReferenceError on every call, and the outer catch
-            // turned it into "Something went wrong". tsc allowed it because the reference
-            // was inside a setMessages callback, where TS cannot know when it runs.
-            setIsStreaming(false)
-            onLeadRequired(text)
-            return
-          }
-        }
 
         if (status === 401) {
           // The cookie holds a raw ID token that expires after an hour (quick-059), so a
@@ -367,7 +291,6 @@ function useChatStream({
       const decoder = new TextDecoder()
       // Server-authoritative per-turn signal (quick-kayinleong-046). The client used to
       // infer all of this itself and got it wrong in Auto mode.
-      let serverPillar: 'coach' | 'finder' | 'reply' | undefined
       let serverCitations: string[] = []
       let kbMiss = false
       let truncated = false
@@ -421,7 +344,6 @@ function useChatStream({
           // worked while the Coach's JSON envelope was leaking as literal text.
           const meta = parseMessageMetadata(dataLine)
           if (meta) {
-            if (meta.pillar) serverPillar = meta.pillar
             if (meta.citations) serverCitations = meta.citations
             if (meta.kbMiss !== undefined) kbMiss = meta.kbMiss
             if (meta.truncated) truncated = true
@@ -489,49 +411,13 @@ function useChatStream({
         return
       }
 
-      // ── Decode structured pillar output → card variant (gap-closure) ─────────
-      // Reply/Finder agents emit their output as a JSON object in the final text
-      // (src/agents/*/prompt.ts "Output Format"); the route streams it as text. On
-      // completion, decode the accumulated text and attach the structured output so
-      // message-list renders the interactive card (ReplyDraftCard / MatchList) instead
+      // ── Decode the Finder's structured output → MatchList card ───────────────
+      // Every turn is a Finder turn (quick-kayinleong-111), so the Finder decoder always
+      // runs. The Finder emits its output as a JSON envelope in the final text
+      // (src/agents/finder/prompt.ts "Output Format"); the route streams it as text, and
+      // on completion we decode it so message-list renders the interactive table instead
       // of a raw-JSON bubble.
-      //
-      // Gated on the SERVER's pillar (quick-kayinleong-046). It used to be gated on
-      // `pillarOverride`, which is `undefined` in Auto mode — so in Auto NO decoder ran
-      // and the Finder/Reply JSON envelope rendered raw in the bubble; and it was stale
-      // after a hero-card tap, so a coach turn could render as a Finder card. The
-      // if/else-if chain is deliberately exclusive (never "try every decoder"), because
-      // ReplyOutput and FinderOutput share an all-optional `clarifyingQuestion` field
-      // that would otherwise let one pillar's output render as the other's card.
-      const decodePillar = serverPillar ?? effectivePillar
-      if (decodePillar === 'reply') {
-        const replyOutput = decodeReplyOutput(assistantContent)
-        if (!replyOutput) {
-          // Same salvage as the Finder branch below — a truncated Reply envelope must not
-          // reach the agent as raw JSON (quick-051).
-          const salvaged = salvageStructuredText(assistantContent)
-          if (salvaged) {
-            setMessages((prev) =>
-              prev.map((m) => (m.id === assistantMsgId ? { ...m, content: salvaged } : m)),
-            )
-          }
-        }
-        if (replyOutput) {
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === assistantMsgId
-                ? {
-                    ...m,
-                    replyOutput,
-                    replyIncoming: text,
-                    replyLeadId: leadId ?? '',
-                    replyLang: langOverride ?? 'en',
-                  }
-                : m,
-            ),
-          )
-        }
-      } else if (decodePillar === 'finder') {
+      {
         const decoded = decodeFinderOutput(assistantContent)
         // Merge the server's collateral over whatever the model did or did not emit
         // (quick-071). The same map is written into the persisted envelope server-side, so
@@ -648,7 +534,7 @@ function useChatStream({
     } finally {
       setIsStreaming(false)
     }
-  }, [input, isStreaming, messages, langOverride, pillarOverride, leadId, onBeforeSend, onLeadRequired, t, bounceToSignIn])
+  }, [input, isStreaming, messages, langOverride, leadId, t, bounceToSignIn])
 
   // ── Suggestion-card dispatch (redesign) ──────────────────────────────────────
   // When a hero card is tapped, chat-shell pins the pillar override then bumps
@@ -659,9 +545,7 @@ function useChatStream({
     if (submittedSuggestion && submittedSuggestion.id !== lastSuggestionId.current) {
       lastSuggestionId.current = submittedSuggestion.id
       setInput(submittedSuggestion.text)
-      // Pass the card's pillar for THIS dispatch only — it is deliberately not pinned
-      // into pillarOverride (quick-kayinleong-046).
-      void sendMessage(submittedSuggestion.text, submittedSuggestion.pillar)
+      void sendMessage(submittedSuggestion.text)
     }
   }, [submittedSuggestion, sendMessage])
 
@@ -682,10 +566,7 @@ export function ChatInput({
   initialMessages,
   conversationId,
   langOverride,
-  pillarOverride,
   leadId,
-  onBeforeSend,
-  onLeadRequired,
   submittedSuggestion,
   placeholder = 'Ask anything about D2 properties, SOPs, or your onboarding journey…',
   sendLabel = 'Send',
@@ -698,13 +579,7 @@ export function ChatInput({
     initialMessages,
     conversationId,
     langOverride,
-    pillarOverride,
     leadId,
-    onBeforeSend,
-    // quick-kayinleong-079: forwarding is hand-written here, so a new prop is
-    // silently dropped unless it is added. That is exactly what happened — the prop
-    // reached ChatInput and stopped, and the handler saw `undefined`.
-    onLeadRequired,
     submittedSuggestion,
   })
 

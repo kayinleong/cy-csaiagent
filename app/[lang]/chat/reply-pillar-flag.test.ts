@@ -1,71 +1,162 @@
 /**
- * reply-hidden.test.ts — the Reply pillar is offered through ONE flag
- * (quick-kayinleong-075, re-enabled in quick-076).
+ * reply-pillar-flag.test.ts — the chat has NO mode switch (quick-kayinleong-111).
  *
- * The pillar is fully built and the server still accepts it; this is about what an agent
- * can CHOOSE. The two surfaces that let them choose — the header tab and the hero
- * suggestion card — must agree, because a card that pins a mode the header does not show is
- * worse than either one alone.
+ * REWRITTEN. This file used to pin REPLY_PILLAR_ENABLED (the Reply tab + hero card flag,
+ * quick-075/076). The client asked for the Auto / Coach / Finder (and Reply) switch to be
+ * removed and the mode to always be the Finder, so that flag, tab and card no longer exist.
+ * The filename is kept so the history stays attached; it now asserts the replacement
+ * contract: no switch, four Finder cards, no pillar on a tap, Finder-only shell/input.
+ *
+ * The components are called as plain functions with React's hooks stubbed (the repo has no
+ * DOM test library), and the returned element tree is walked.
  */
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { REPLY_PILLAR_ENABLED } from './chat-header'
+import type { ReactElement, ReactNode } from 'react'
 
-const HEADER = readFileSync(new URL('./chat-header.tsx', import.meta.url), 'utf8')
-const HERO = readFileSync(new URL('./hero-empty-state.tsx', import.meta.url), 'utf8')
+vi.mock('react', async () => {
+  const actual = await vi.importActual<typeof import('react')>('react')
+  return {
+    ...actual,
+    useState: (init: unknown) => [typeof init === 'function' ? (init as () => unknown)() : init, vi.fn()],
+    useEffect: vi.fn(),
+  }
+})
+vi.mock('next-intl', () => ({
+  useTranslations: () => (key: string) => key,
+  useLocale: () => 'en',
+}))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('@/app/_actions/chat', () => ({ requestHandoff: vi.fn() }))
+vi.mock('../_components/use-sign-out', () => ({
+  useSignOut: () => ({ signOut: vi.fn(), isPending: false }),
+}))
+vi.mock('firebase/auth', () => ({ onAuthStateChanged: vi.fn(() => () => {}) }))
+vi.mock('@/src/firebase/client', () => ({ clientAuth: {} }))
 
-describe('REPLY_PILLAR_ENABLED', () => {
-  it('is on, so the chat page offers Auto / Coach / Finder / Reply', () => {
-    // This assertion tracks the product decision and moves with it (off in quick-075, back
-    // on in quick-076). The tests below are the ones that matter: they pin that all three
-    // surfaces read the SAME flag, and they pass whichever way it is set.
-    expect(REPLY_PILLAR_ENABLED).toBe(true)
-  })
+import { ChatHeader } from './chat-header'
+import { HeroEmptyState, HERO_SUGGESTION_KEYS } from './hero-empty-state'
 
-  it('gates the header tab rather than deleting it', () => {
-    // Deleting would lose the lead-selector wiring and the i18n keys; this must stay a
-    // one-line flip to bring back.
-    expect(HEADER).toMatch(/REPLY_PILLAR_ENABLED && \(/)
-    expect(HEADER).toContain('value="reply"')
-  })
+type El = ReactElement<Record<string, unknown>>
 
-  it('keeps the other three tabs unconditional', () => {
-    for (const pillar of ['auto', 'coach', 'finder']) {
-      expect(HEADER).toContain(`value="${pillar}"`)
+/** Every element in the returned tree (function components are not expanded). */
+function walk(node: ReactNode, out: El[] = []): El[] {
+  if (Array.isArray(node)) {
+    node.forEach((n) => walk(n, out))
+  } else if (node && typeof node === 'object' && 'props' in node) {
+    const el = node as El
+    out.push(el)
+    walk(el.props.children as ReactNode, out)
+  }
+  return out
+}
+
+/** All string props of all elements plus all text children, joined — for "is X anywhere". */
+function everything(node: ReactNode): string {
+  const parts: string[] = []
+  for (const el of walk(node)) {
+    for (const v of Object.values(el.props)) if (typeof v === 'string') parts.push(v)
+  }
+  return parts.join('\n')
+}
+
+const SRC = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8')
+
+describe('the header has no mode switch', () => {
+  const tree = ChatHeader({
+    conversationId: 'c1',
+    onLangOverride: vi.fn(),
+    onOpenHistory: vi.fn(),
+  }) as ReactElement
+
+  it('renders no pillar override control, labels or toggle items', () => {
+    expect(everything(tree)).not.toMatch(/pillarOverride/)
+    for (const el of walk(tree)) {
+      const v = el.props.value
+      expect(typeof v === 'string' && /^(auto|coach|finder|reply)$/.test(v)).toBe(false)
     }
   })
 
-  it('gates the hero suggestion card with the SAME flag', () => {
-    // The failure this prevents: hiding the tab but leaving a card that pins Reply on tap.
-    expect(HERO).toContain('REPLY_PILLAR_ENABLED')
-    expect(HERO).toMatch(/pillar !== 'reply' \|\| REPLY_PILLAR_ENABLED/)
+  it('exports no PillarOverride type or REPLY_PILLAR_ENABLED flag', () => {
+    const src = SRC('./chat-header.tsx')
+    expect(src).not.toContain('PillarOverride')
+    expect(src).not.toContain('REPLY_PILLAR_ENABLED')
+    expect(src).not.toContain('ToggleGroup')
   })
 
-  it('swaps the hero subtitle so the page does not advertise Reply', () => {
-    // "Or paste a client message and I'll draft a reply in your voice" is a pitch for a
-    // mode the agent can no longer pick.
-    expect(HERO).toContain("REPLY_PILLAR_ENABLED ? 'heroSubtitle' : 'heroSubtitleNoReply'")
+  it('keeps history, AI badge, language toggles, talk-to-coach and sign-out', () => {
+    const els = walk(tree)
+    expect(els.some((e) => e.props['data-slot'] === 'talk-to-coach-button')).toBe(true)
+    expect(els.some((e) => e.props['data-slot'] === 'sign-out-button')).toBe(true)
+    expect(els.some((e) => e.props['data-testid'] === 'ai-badge')).toBe(true)
+    expect(els.some((e) => e.props['aria-label'] === 'history')).toBe(true)
+    expect(everything(tree)).toContain('langOverride.zh')
+  })
+})
+
+describe('the hero offers exactly the four Finder cards', () => {
+  const onSuggestion = vi.fn()
+  beforeEach(() => onSuggestion.mockClear())
+
+  const tree = () => HeroEmptyState({ onSuggestion }) as ReactElement
+  const cards = () => walk(tree()).filter((e) => e.type === 'button')
+
+  it('uses the four Finder suggestion keys and nothing else', () => {
+    expect(HERO_SUGGESTION_KEYS).toEqual(['finder', 'finderInvest', 'finderFamily', 'finderCompare'])
+    expect(cards()).toHaveLength(4)
   })
 
-  it('has the no-Reply subtitle in every locale, and none of them mention a reply', () => {
-    // The variant is the SAME sentence with the Reply clause removed, not new prose
-    // invented in a language I cannot check.
+  it('has no Coach/Reply card and no per-card pillar chip', () => {
+    const text = everything(tree())
+    expect(text).not.toMatch(/coachViewing|coachPricing|suggestions\.reply/)
+    expect(text).not.toContain('pillarOverride')
+    expect(SRC('./hero-empty-state.tsx')).not.toContain('REPLY_PILLAR_ENABLED')
+  })
+
+  it('uses the Finder subtitle', () => {
+    const src = SRC('./hero-empty-state.tsx')
+    expect(src).toContain("t('heroSubtitleFinder')")
+    expect(src).not.toContain('heroSubtitleNoReply')
+  })
+
+  it('a tap sends the prompt and NO pillar', () => {
+    for (const card of cards()) (card.props.onClick as () => void)()
+    expect(onSuggestion).toHaveBeenCalledTimes(4)
+    const prompts = onSuggestion.mock.calls.map((c) => {
+      expect(c).toHaveLength(1)
+      return c[0]
+    })
+    expect(prompts).toEqual(HERO_SUGGESTION_KEYS.map((k) => `suggestions.${k}`))
+  })
+
+  it('the cards and subtitle exist in every locale', () => {
     for (const lang of ['en', 'ms', 'zh']) {
-      const messages = JSON.parse(
-        readFileSync(new URL(`../../../src/i18n/messages/${lang}.json`, import.meta.url), 'utf8'),
-      ) as { chat: Record<string, string> }
-      const subtitle = messages.chat.heroSubtitleNoReply
-      expect(subtitle, `${lang} is missing heroSubtitleNoReply`).toBeTruthy()
-      expect(subtitle).not.toMatch(/reply|balasan|回复/i)
-      // And it stays a prefix of the original, which is what makes it a deletion.
-      expect(messages.chat.heroSubtitle.startsWith(subtitle)).toBe(true)
+      const m = JSON.parse(SRC(`../../../src/i18n/messages/${lang}.json`)) as {
+        chat: { suggestions: Record<string, string>; heroSubtitleFinder: string }
+      }
+      for (const k of HERO_SUGGESTION_KEYS) expect(m.chat.suggestions[k], `${lang}.${k}`).toBeTruthy()
+      expect(m.chat.heroSubtitleFinder, lang).toBeTruthy()
     }
   })
+})
 
-  it('still allows the server to accept a reply override', () => {
-    // PillarOverride keeps 'reply' — the route, agent and ReplyDraftCard are untouched, so
-    // Auto-routing and any re-enable keep working.
-    expect(HEADER).toContain("export type PillarOverride = 'coach' | 'finder' | 'reply'")
+describe('the shell and input carry no pillar state', () => {
+  const SHELL = SRC('./chat-shell.tsx')
+  const INPUT = SRC('./chat-input.tsx')
+
+  it('the shell holds no pillar override and no Reply lead gate', () => {
+    expect(SHELL).not.toContain('pillarOverride')
+    expect(SHELL).not.toContain('PillarOverride')
+    expect(SHELL).not.toContain('LeadSelector')
+    expect(SHELL).not.toContain('onBeforeSend')
+  })
+
+  it('every send posts override: "finder" and the output is always decoded as Finder', () => {
+    expect(INPUT).toMatch(/cid: cidRef\.current,\s*override: 'finder',/)
+    expect(INPUT).not.toContain("decodePillar === 'reply'")
+    expect(INPUT).not.toContain('decodeReplyOutput')
+    expect(INPUT).not.toContain('serverPillar')
+    expect(INPUT).toContain('decodeFinderOutput(assistantContent)')
   })
 })

@@ -164,7 +164,7 @@ describe('onAsk is forwarded the whole way down', () => {
   // the file that broke it.
   it('chat-shell.tsx passes onAsk to MessageList', () => {
     expect(SHELL).toMatch(/<MessageList[\s\S]{0,600}?onAsk=\{/)
-    expect(SHELL).toContain("handleSuggestion(prompt, 'finder')")
+    expect(SHELL).toContain('onAsk={handleSuggestion}')
   })
 
   it('message-list.tsx accepts onAsk and forwards it to MatchList', () => {

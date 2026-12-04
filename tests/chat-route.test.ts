@@ -7,7 +7,7 @@
  *   3. ratelimit.check is called BEFORE assertRedacted/streamText (cost gate before spend)
  *   4. assertRedacted is called before streamText (PDPA gate before model call)
  *   5. after(() => audit.log()) is called for the audit write
- *   6. No hard-coded model ID — modelFor is called with 'coach'
+ *   6. No hard-coded model ID — modelFor is called with 'finder'
  *   7. Unauthenticated request returns 401
  *   8. Rate-limited request returns 429
  *
@@ -27,7 +27,8 @@ const mocks = vi.hoisted(() => {
   const mockPseudonymize = vi.fn()
   const mockAuditLog = vi.fn(async () => {})
   const mockRoute = vi.fn()
-  // 03-07: the route now calls routeAsync (the activated classifier). Default to the
+  // quick-111: the route no longer calls routeAsync; it is mocked only so a test can assert that.
+  // Historical default:
   // coach pillar so these load-bearing tests exercise the streaming/gate path.
   const mockRouteAsync = vi.fn(async () => ({ pillar: 'coach', reason: 'heuristic-coach' }))
   const mockModelFor = vi.fn()
@@ -293,14 +294,15 @@ describe('Test 3: assertRedacted called before streamText (PDPA gate before mode
   })
 })
 
-// ─── Test 4: modelFor called with 'coach' ────────────────────────────────────
+// ─── Test 4: modelFor called with 'finder' (the only pillar — quick-kayinleong-111) ────────────────────────────────────
 
-describe('Test 4: modelFor called with coach pillar — no hard-coded model ID', () => {
+describe('Test 4: modelFor called with the Finder pillar — no hard-coded model ID', () => {
   it('calls modelFor with the pillar name to resolve the model from Remote Config', async () => {
     const req = buildRequest({ messages: [{ role: 'user', content: 'What is D2?' }] })
     await POST(req)
 
-    expect(mocks.mockModelFor).toHaveBeenCalledWith('coach')
+    expect(mocks.mockModelFor).toHaveBeenCalledWith('finder')
+    expect(mocks.mockRouteAsync).not.toHaveBeenCalled()
   })
 })
 

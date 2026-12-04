@@ -12,8 +12,8 @@
  *   8. Rate-limited request returns 429
  *
  * 03-07 additions (FIND-01/04/05/08/11):
- *   12. finder-dispatch: routeAsync→finder routes to finderAgent (buildSystemPrompt + makeTools + modelFor('finder'))
- *   13. routeDecision-persist (D-02): assistant message gets routeDecision === 'finder:<reason>'
+ *   12. finder-dispatch: every turn (any override) goes to finderAgent; routeAsync never called (buildSystemPrompt + makeTools + modelFor('finder'))
+ *   13. routeDecision-persist (D-02): messages get routeDecision === 'finder:finder_only'
  *   14. pdpa-on-finder: assertRedacted is called BEFORE streamText on the finder path
  *   15. finderSlot-write (FIND-05/08): onFinish calls writeLeadSlot for finder+leadId; NOT for coach
  *   16. rerank-merge (FIND-08): stored finderSlot is read + mergeFinderCriteria called before finder run
@@ -260,7 +260,9 @@ beforeEach(() => {
 
   // Default: sync router routes to coach
   mocks.mockRoute.mockReturnValue({ pillar: 'coach', reason: 'phase-1-single-pillar' })
-  // Default: async router routes to coach (03-07)
+  // quick-kayinleong-111: the route no longer calls the router at all. This default is a
+  // TRAP — if routeAsync were called it would hand back 'coach', and the Finder-only tests
+  // below would fail. (Asserted directly: routeAsync is never called.)
   mocks.mockRouteAsync.mockResolvedValue({ pillar: 'coach', reason: 'heuristic-coach:keyword' })
 
   // Default: modelFor returns a mock model object
@@ -372,12 +374,12 @@ describe('Test 3: assertRedacted called before streamText (PDPA gate before mode
 
 // ─── Test 4: modelFor called with 'coach' ────────────────────────────────────
 
-describe('Test 4: modelFor called with coach pillar — no hard-coded model ID', () => {
+describe('Test 4: modelFor called with the Finder pillar — no hard-coded model ID', () => {
   it('calls modelFor with the pillar name to resolve the model from Remote Config', async () => {
     const req = buildRequest({ messages: [{ role: 'user', content: 'What is D2?' }] })
     await POST(req)
 
-    expect(mocks.mockModelFor).toHaveBeenCalledWith('coach')
+    expect(mocks.mockModelFor).toHaveBeenCalledWith('finder')
   })
 })
 
@@ -389,7 +391,7 @@ describe('Test 4: modelFor called with coach pillar — no hard-coded model ID',
 // asserts the Coach path is given stopWhen = stepCountIs(n) with n >= 2.
 describe('Test 4b (quick-043): Coach streamText gets stopWhen allowing >= 2 steps', () => {
   it('passes a multi-step stopWhen for the coach pillar (retrieve → answer)', async () => {
-    // Default route is coach (mockRouteAsync → coach).
+    // Every turn is a Finder turn (quick-kayinleong-111).
     const req = buildRequest({ messages: [{ role: 'user', content: 'tell me about the onboarding journey' }] })
     await POST(req)
 
@@ -509,9 +511,8 @@ describe('Test 9 (02-03): langOverride flows to RAG and reply language', () => {
 
     await POST(req)
 
-    // coachAgent.makeTools should be called with the overridden lang
-    const { coachAgent } = await import('@/src/agents/coach')
-    expect((coachAgent.makeTools as ReturnType<typeof vi.fn>)).toHaveBeenCalledWith('ms')
+    // finderAgent.makeTools (the only agent now) gets the overridden lang as arg 1
+    expect((mocks.mockFinderMakeTools.mock.calls.at(-1) as unknown[] | undefined)?.[0]).toBe('ms')
   })
 
   it('falls back to detectLang when langOverride is absent', async () => {
@@ -525,8 +526,7 @@ describe('Test 9 (02-03): langOverride flows to RAG and reply language', () => {
 
     await POST(req)
 
-    const { coachAgent } = await import('@/src/agents/coach')
-    expect((coachAgent.makeTools as ReturnType<typeof vi.fn>)).toHaveBeenCalledWith('zh')
+    expect((mocks.mockFinderMakeTools.mock.calls.at(-1) as unknown[] | undefined)?.[0]).toBe('zh')
   })
 })
 
@@ -576,7 +576,6 @@ describe('Test 10 (02-03): both user and assistant messages persisted in onFinis
 
 describe('Test 12 (03-07): finder dispatch — routeAsync→finder routes to finderAgent', () => {
   it('calls finderAgent.buildSystemPrompt + makeTools + modelFor("finder") when pillar is finder', async () => {
-    mocks.mockRouteAsync.mockResolvedValueOnce({ pillar: 'finder', reason: 'heuristic-finder:criteria' })
 
     const req = buildRequest({
       messages: [{ role: 'user', content: 'My lead budget RM600k, OC area, own stay' }],
@@ -598,22 +597,39 @@ describe('Test 12 (03-07): finder dispatch — routeAsync→finder routes to fin
     expect(mocks.mockModelFor).toHaveBeenCalledWith('finder')
   })
 
-  it('coach path unchanged when routeAsync returns coach', async () => {
-    mocks.mockRouteAsync.mockResolvedValueOnce({ pillar: 'coach', reason: 'heuristic-coach:keyword' })
-
-    const req = buildRequest({
+  it('a coach-style question goes to the Finder, never the Coach (quick-kayinleong-111)', async () => {
+    await POST(buildRequest({
       messages: [{ role: 'user', content: 'What is D2 PowerBoost?' }],
       cid: 'conv-001',
-    })
+    }))
 
-    await POST(req)
-
-    expect(mocks.mockFinderBuildSystemPrompt).not.toHaveBeenCalled()
-    expect(mocks.mockModelFor).toHaveBeenCalledWith('coach')
+    expect(mocks.mockFinderBuildSystemPrompt).toHaveBeenCalled()
+    expect(mocks.mockModelFor).toHaveBeenCalledWith('finder')
+    expect(mocks.mockModelFor).not.toHaveBeenCalledWith('coach')
+    expect(mocks.mockRouteAsync).not.toHaveBeenCalled()
   })
 
+  it.each(['coach', 'reply', 'finder'])(
+    'ignores body.override=%s: the Finder answers and the router is not consulted',
+    async (override) => {
+      const res = await POST(buildRequest({
+        messages: [{ role: 'user', content: 'draft a reply to this lead' }],
+        cid: 'conv-001',
+        override,
+        // No leadId: a reply turn used to 400 without one; it must not any more.
+      }))
+
+      expect(res.status).toBe(200)
+      expect(mocks.mockRouteAsync).not.toHaveBeenCalled()
+      expect(mocks.mockFinderBuildSystemPrompt).toHaveBeenCalled()
+      expect(mocks.mockReplyBuildSystemPrompt).not.toHaveBeenCalled()
+      expect(mocks.mockModelFor).toHaveBeenCalledWith('finder')
+      expect(mocks.mockModelFor).not.toHaveBeenCalledWith('coach')
+      expect(mocks.mockModelFor).not.toHaveBeenCalledWith('reply')
+    },
+  )
+
   it('passes leadId to finderAgent.makeTools when provided', async () => {
-    mocks.mockRouteAsync.mockResolvedValueOnce({ pillar: 'finder', reason: 'heuristic-finder:criteria' })
 
     const req = buildRequest({
       messages: [{ role: 'user', content: 'Find project for my lead' }],
@@ -634,7 +650,6 @@ describe('Test 12 (03-07): finder dispatch — routeAsync→finder routes to fin
 
 describe('Test 13 (03-07): routeDecision persisted as "pillar:reason" (D-02)', () => {
   it('persists routeDecision as "finder:<reason>" on both messages for a finder turn', async () => {
-    mocks.mockRouteAsync.mockResolvedValueOnce({ pillar: 'finder', reason: 'heuristic-finder:criteria' })
 
     // Use a promise to await onFinish completion properly
     let resolveOnFinish: () => void
@@ -659,19 +674,18 @@ describe('Test 13 (03-07): routeDecision persisted as "pillar:reason" (D-02)', (
     await POST(req)
     await onFinishDone
 
-    // Both persisted messages should have routeDecision = 'finder:heuristic-finder:criteria'
+    // Both persisted messages should have routeDecision = 'finder:finder_only'
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const calls = mocks.mockAppendMessage.mock.calls as any[]
     expect(calls.length).toBeGreaterThanOrEqual(2)
     for (const call of calls) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const msg = call[1] as Record<string, unknown>
-      expect(msg.routeDecision).toBe('finder:heuristic-finder:criteria')
+      expect(msg.routeDecision).toBe('finder:finder_only')
     }
   })
 
-  it('persists routeDecision as "coach:<reason>" on both messages for a coach turn', async () => {
-    mocks.mockRouteAsync.mockResolvedValueOnce({ pillar: 'coach', reason: 'heuristic-coach:keyword' })
+  it('persists routeDecision as "finder:finder_only" even for a coach-style turn', async () => {
 
     // Use a promise to await onFinish completion properly
     let resolveOnFinish: () => void
@@ -695,21 +709,20 @@ describe('Test 13 (03-07): routeDecision persisted as "pillar:reason" (D-02)', (
     await POST(req)
     await onFinishDone
 
-    // Both persisted messages should have routeDecision = 'coach:heuristic-coach:keyword'
+    // Both persisted messages should have routeDecision = 'finder:finder_only'
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const calls = mocks.mockAppendMessage.mock.calls as any[]
     expect(calls.length).toBeGreaterThanOrEqual(2)
     for (const call of calls) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const msg = call[1] as Record<string, unknown>
-      expect(msg.routeDecision).toBe('coach:heuristic-coach:keyword')
+      expect(msg.routeDecision).toBe('finder:finder_only')
     }
   })
 })
 
 describe('Test 14 (03-07): assertRedacted called before streamText on FINDER path', () => {
   it('assertRedacted precedes streamText when routeAsync returns finder', async () => {
-    mocks.mockRouteAsync.mockResolvedValueOnce({ pillar: 'finder', reason: 'heuristic-finder:criteria' })
 
     const callOrder: string[] = []
 
@@ -740,7 +753,6 @@ describe('Test 14 (03-07): assertRedacted called before streamText on FINDER pat
   })
 
   it('returns 422 on finder path when assertRedacted throws PdpaViolationError', async () => {
-    mocks.mockRouteAsync.mockResolvedValueOnce({ pillar: 'finder', reason: 'heuristic-finder:criteria' })
 
     const { PdpaViolationError } = await import('@/src/audit')
     mocks.mockAssertRedacted.mockImplementationOnce(() => {
@@ -758,9 +770,8 @@ describe('Test 14 (03-07): assertRedacted called before streamText on FINDER pat
   })
 })
 
-describe('Test 15 (03-07): finderSlot written in onFinish for finder+leadId; NOT for coach', () => {
+describe('Test 15 (03-07): finderSlot written in onFinish for finder+leadId only', () => {
   it('calls writeLeadSlot with finderSlot when pillar is finder and leadId is provided', async () => {
-    mocks.mockRouteAsync.mockResolvedValueOnce({ pillar: 'finder', reason: 'heuristic-finder:criteria' })
     mocks.mockReadFinderSlot.mockResolvedValueOnce(null)
 
     // Simulate a finder turn with a searchProjects tool result
@@ -813,40 +824,7 @@ describe('Test 15 (03-07): finderSlot written in onFinish for finder+leadId; NOT
     )
   })
 
-  it('does NOT call writeLeadSlot when pillar is coach', async () => {
-    // Reset the routeAsync mock to clear any leftover Once queue from previous tests
-    // (vi.clearAllMocks() in beforeEach only clears call history, not the Once queue)
-    mocks.mockRouteAsync.mockReset()
-    mocks.mockRouteAsync.mockResolvedValue({ pillar: 'coach', reason: 'heuristic-coach:keyword' })
-    mocks.mockWriteLeadSlot.mockClear()
-
-    let resolveOnFinish: () => void
-    const onFinishDone = new Promise<void>((r) => { resolveOnFinish = r })
-
-    mocks.mockStreamText.mockImplementationOnce(({ onFinish }: { onFinish: (r: Record<string, unknown>) => Promise<void> }) => {
-      void onFinish({ ...mockFinalResult, steps: [] }).then(resolveOnFinish)
-      return {
-        consumeStream: vi.fn(async () => {}),
-        toUIMessageStreamResponse: vi.fn(({ headers }: { headers: Record<string, string> }) =>
-          new Response('stream', { headers: { ...headers, 'Content-Type': 'text/event-stream' } })
-        ),
-      }
-    })
-
-    const req = buildRequest({
-      messages: [{ role: 'user', content: 'What is D2 PowerBoost?' }],
-      cid: 'conv-001',
-      leadId: 'lead-001',
-    })
-
-    await POST(req)
-    await onFinishDone
-
-    expect(mocks.mockWriteLeadSlot).not.toHaveBeenCalled()
-  })
-
   it('does NOT call writeLeadSlot when pillar is finder but no leadId', async () => {
-    mocks.mockRouteAsync.mockResolvedValueOnce({ pillar: 'finder', reason: 'heuristic-finder:criteria' })
 
     let resolveOnFinish: () => void
     const onFinishDone = new Promise<void>((r) => { resolveOnFinish = r })
@@ -876,7 +854,6 @@ describe('Test 15 (03-07): finderSlot written in onFinish for finder+leadId; NOT
 
 describe('Test 16 (03-07): re-rank merge — stored finderSlot read + mergeFinderCriteria called', () => {
   it('reads finderSlot and calls mergeFinderCriteria when stored slot exists', async () => {
-    mocks.mockRouteAsync.mockResolvedValueOnce({ pillar: 'finder', reason: 'heuristic-finder:criteria' })
 
     const storedSlot = {
       criteria: {
@@ -909,7 +886,6 @@ describe('Test 16 (03-07): re-rank merge — stored finderSlot read + mergeFinde
   })
 
   it('skips mergeFinderCriteria when no stored slot exists (first touch)', async () => {
-    mocks.mockRouteAsync.mockResolvedValueOnce({ pillar: 'finder', reason: 'heuristic-finder:criteria' })
     mocks.mockReadFinderSlot.mockResolvedValueOnce(null)
 
     const req = buildRequest({
@@ -1043,43 +1019,8 @@ describe('Test 11 (02-03): extractCitationChunkIds extracts chunk IDs from tool 
 // the offline suite GREEN (exit 0). Plans 04-06 (dispatch + leadId fail-closed + name
 // injection + replySlot onFinish + no_sop_match→recordKnowledgeGap) flip them to passes.
 
-describe('04-01 (REPLY-02): reply dispatch builds reply prompt + tools + modelFor("reply")', () => {
-  it('a reply turn calls replyAgent.buildSystemPrompt + makeTools + modelFor("reply") (GREEN as of Plan 04-06)', async () => {
-    mocks.mockRouteAsync.mockResolvedValueOnce({ pillar: 'reply', reason: 'heuristic-reply:draft-a-reply' })
-
-    const req = buildRequest({
-      messages: [{ role: 'user', content: 'draft a reply to this lead' }],
-      cid: 'conv-reply-001',
-      leadId: 'lead-001',
-    })
-
-    await POST(req)
-
-    expect(mocks.mockReplyBuildSystemPrompt).toHaveBeenCalled()
-    expect(mocks.mockModelFor).toHaveBeenCalledWith('reply')
-  })
-})
-
-describe('04-01 (REPLY-04 / D-07): reply turn without leadId fails closed with HTTP 400', () => {
-  it('a reply turn with NO leadId returns HTTP 400 (server fail-closed — GREEN as of Plan 04-06)', async () => {
-    mocks.mockRouteAsync.mockResolvedValueOnce({ pillar: 'reply', reason: 'heuristic-reply:draft-a-reply' })
-
-    const req = buildRequest({
-      messages: [{ role: 'user', content: 'draft a reply' }],
-      cid: 'conv-reply-002',
-      // NO leadId — the UI prevents this (D-07) but the server MUST also fail closed.
-    })
-
-    const response = await POST(req)
-    expect(response.status).toBe(400)
-    // Fail-closed BEFORE any model spend — streamText must NOT have been called.
-    expect(mocks.mockStreamText).not.toHaveBeenCalled()
-  })
-})
-
 describe('04-01 (PDPA / Q3): reply turn injects known lead names into pseudonymize', () => {
   it('pseudonymize receives a NON-empty names[] for a reply turn with a leadId (GREEN as of Plan 04-06)', async () => {
-    mocks.mockRouteAsync.mockResolvedValueOnce({ pillar: 'reply', reason: 'heuristic-reply:draft-a-reply' })
 
     const req = buildRequest({
       messages: [{ role: 'user', content: 'lead said: "Siti here, still keen" — draft a reply' }],
@@ -1096,106 +1037,11 @@ describe('04-01 (PDPA / Q3): reply turn injects known lead names into pseudonymi
   })
 })
 
-describe('04-01 (REPLY-09): replySlot written in onFinish for a reply turn with a leadId', () => {
-  it('onFinish calls writeLeadSlot("replySlot", …) for a reply turn with a leadId (GREEN as of Plan 04-06)', async () => {
-    mocks.mockRouteAsync.mockResolvedValueOnce({ pillar: 'reply', reason: 'heuristic-reply:draft-a-reply' })
-
-    let resolveOnFinish: () => void
-    const onFinishDone = new Promise<void>((r) => { resolveOnFinish = r })
-
-    mocks.mockStreamText.mockImplementationOnce(({ onFinish }: { onFinish: (r: Record<string, unknown>) => Promise<void> }) => {
-      void onFinish({ ...mockFinalResult, steps: [] }).then(resolveOnFinish)
-      return {
-        consumeStream: vi.fn(async () => {}),
-        toUIMessageStreamResponse: vi.fn(({ headers }: { headers: Record<string, string> }) =>
-          new Response('stream', { headers: { ...headers, 'Content-Type': 'text/event-stream' } })
-        ),
-      }
-    })
-
-    const req = buildRequest({
-      messages: [{ role: 'user', content: 'draft a reply to this' }],
-      cid: 'conv-reply-004',
-      leadId: 'lead-001',
-    })
-
-    await POST(req)
-    await onFinishDone
-
-    const slotNames = (mocks.mockWriteLeadSlot.mock.calls as unknown as unknown[][]).map((c) => c[1])
-    expect(slotNames).toContain('replySlot')
-  })
-})
-
-describe('04-01 (REPLY-03 / SC2): parallel-lead isolation at the route level', () => {
-  it('two reply turns for different leads each pass their own leadId to readReplySlot (GREEN as of Plan 04-06)', async () => {
-    mocks.mockRouteAsync.mockResolvedValue({ pillar: 'reply', reason: 'heuristic-reply:draft-a-reply' })
-
-    await POST(buildRequest({
-      messages: [{ role: 'user', content: 'draft a reply for lead A' }],
-      cid: 'conv-A', leadId: 'lead-A',
-    }))
-    await POST(buildRequest({
-      messages: [{ role: 'user', content: 'draft a reply for lead B' }],
-      cid: 'conv-B', leadId: 'lead-B',
-    }))
-
-    const readLeadIds = (mocks.mockReadReplySlot.mock.calls as unknown as unknown[][]).map((c) => c[0])
-    expect(readLeadIds).toContain('lead-A')
-    expect(readLeadIds).toContain('lead-B')
-  })
-})
-
-describe('04-01 (D-11): no_sop_match reply turn records a kb-miss knowledgeGap tagged reply', () => {
-  it('a reply turn resolving to no_sop_match calls recordKnowledgeGap with pillar:"reply" (GREEN as of Plan 04-06)', async () => {
-    mocks.mockRouteAsync.mockResolvedValueOnce({ pillar: 'reply', reason: 'heuristic-reply:draft-a-reply' })
-
-    let resolveOnFinish: () => void
-    const onFinishDone = new Promise<void>((r) => { resolveOnFinish = r })
-
-    // Simulate the reply tool returning a no_sop_match miss in the stream steps.
-    mocks.mockStreamText.mockImplementationOnce(({ onFinish }: { onFinish: (r: Record<string, unknown>) => Promise<void> }) => {
-      const finish = {
-        ...mockFinalResult,
-        // quick-kayinleong-047: the gap write now ALSO requires the agent's own
-        // conclusion, so the fixture carries the ReplyOutput envelope a real
-        // no_sop_match turn actually emits. Without it this asserted a gap row for a
-        // turn the agent never called a gap — which is exactly the false-positive the
-        // guard exists to stop.
-        text: JSON.stringify({
-          noSopMatch: { reason: 'no_sop_match', message: "I don't have a D2 reply SOP for this" },
-        }),
-        steps: [
-          {
-            toolResults: [
-              { toolName: 'retrieveReplySop', result: { found: false, reason: 'no_sop_match' } },
-            ],
-          },
-        ],
-      }
-      void onFinish(finish).then(resolveOnFinish)
-      return {
-        consumeStream: vi.fn(async () => {}),
-        toUIMessageStreamResponse: vi.fn(({ headers }: { headers: Record<string, string> }) =>
-          new Response('stream', { headers: { ...headers, 'Content-Type': 'text/event-stream' } })
-        ),
-      }
-    })
-
-    const req = buildRequest({
-      messages: [{ role: 'user', content: 'lead asked something with no SOP — draft a reply' }],
-      cid: 'conv-reply-005',
-      leadId: 'lead-001',
-    })
-
-    await POST(req)
-    await onFinishDone
-
-    expect(mocks.mockRecordKnowledgeGap).toHaveBeenCalled()
-    const arg = (mocks.mockRecordKnowledgeGap.mock.calls as unknown as unknown[][]).at(-1)?.[0] as { pillar?: string } | undefined
-    expect(arg?.pillar).toBe('reply')
-  })
-})
+// quick-kayinleong-111: the 04-01 REPLY-02/04/09/03 and D-11 describes were RETIRED. They
+// drove the route to the Reply pillar through routeAsync, which the route no longer calls —
+// every turn is a Finder turn, so a Reply dispatch, its leadId 400 and its replySlot/kb-miss
+// writes are unreachable from POST. The Reply agent modules are kept; the Finder-only
+// contract is asserted in 'Test 12' above (override coach/reply ignored, router never called).
 
 // ─── quick-kayinleong-046: durability + server-authoritative turn metadata ────
 //
@@ -1252,10 +1098,8 @@ describe('quick-046: turn durability', () => {
 describe('quick-046: server-authoritative message metadata', () => {
   /** Drive the route, then return the messageMetadata callback + a step-feeder. */
   async function captureMetadata(
-    routeTo: { pillar: string; reason: string },
     steps: Array<{ toolResults?: Array<{ toolName?: string; result?: unknown }> }>,
   ) {
-    mocks.mockRouteAsync.mockResolvedValue(routeTo)
     let metaFn:
       | ((a: { part: { type: string } }) => Record<string, unknown> | undefined)
       | undefined
@@ -1275,62 +1119,25 @@ describe('quick-046: server-authoritative message metadata', () => {
     return metaFn
   }
 
-  it('reports the resolved pillar on the start chunk, before any text', async () => {
-    const meta = await captureMetadata({ pillar: 'coach', reason: 'heuristic-coach:keyword' }, [])
-    // The client needs the pillar up front to pick a renderer. It previously inferred it
-    // from pillarOverride, which is undefined in Auto mode — so no decoder ran and the
-    // Finder/Reply JSON envelope reached the bubble verbatim.
+  it('reports the Finder pillar on the start chunk, before any text', async () => {
+    const meta = await captureMetadata([])
+    // quick-kayinleong-111: always 'finder' / 'finder:finder_only'. The client decodes
+    // every turn as Finder output regardless.
     expect(meta?.({ part: { type: 'start' } })).toMatchObject({
-      pillar: 'coach',
-      routeDecision: 'coach:heuristic-coach:keyword',
+      pillar: 'finder',
+      routeDecision: 'finder:finder_only',
     })
   })
 
-  it('flags kbMiss when a Coach turn ran retrieval and got nothing', async () => {
-    const meta = await captureMetadata({ pillar: 'coach', reason: 'heuristic-coach:keyword' }, [
+  it('never flags kbMiss (that is a Coach-only signal and Coach is unreachable)', async () => {
+    const meta = await captureMetadata([
       { toolResults: [{ toolName: 'retrieveKnowledge', result: { found: false } }] },
     ])
-    expect(meta?.({ part: { type: 'finish' } })).toMatchObject({ kbMiss: true, citations: [] })
-  })
-
-  it('reports real citations and no kbMiss when retrieval hit', async () => {
-    const meta = await captureMetadata({ pillar: 'coach', reason: 'heuristic-coach:keyword' }, [
-      {
-        toolResults: [
-          {
-            toolName: 'retrieveKnowledge',
-            result: { found: true, citations: [{ chunkId: 'k1' }, { chunkId: 'k2' }] },
-          },
-        ],
-      },
-    ])
-    // Citations come from the tool results the server actually saw — not from the model
-    // restating chunk IDs, which it can get wrong or fabricate.
-    expect(meta?.({ part: { type: 'finish' } })).toMatchObject({
-      citations: ['k1', 'k2'],
-      kbMiss: false,
-    })
-  })
-
-  it('does NOT flag kbMiss on a greeting that never called a retrieval tool', async () => {
-    const meta = await captureMetadata({ pillar: 'coach', reason: 'heuristic-coach:keyword' }, [
-      { toolResults: [] },
-    ])
-    // Greetings and "what can you do" answer directly with no retrieval. Firing the
-    // senior-coach handoff toast for those would be noise.
-    expect(meta?.({ part: { type: 'finish' } })).toMatchObject({ kbMiss: false })
-  })
-
-  it('never flags kbMiss for non-coach pillars', async () => {
-    const meta = await captureMetadata({ pillar: 'finder', reason: 'heuristic-finder:keyword' }, [
-      { toolResults: [{ toolName: 'retrieveKnowledge', result: { found: false } }] },
-    ])
-    // Finder/Reply have their own miss signals (refusal / no_sop_match).
     expect(meta?.({ part: { type: 'finish' } })).toMatchObject({ pillar: 'finder', kbMiss: false })
   })
 
   it('returns undefined for chunk types that carry no metadata', async () => {
-    const meta = await captureMetadata({ pillar: 'coach', reason: 'heuristic-coach:keyword' }, [])
+    const meta = await captureMetadata([])
     expect(meta?.({ part: { type: 'text-delta' } })).toBeUndefined()
   })
 })
@@ -1403,49 +1210,9 @@ describe('quick-047: replyAgentReportedSopGap', () => {
   })
 })
 
-describe('quick-047: a non-inbound reply turn records NO knowledge gap', () => {
-  it('a clarifying-question turn does not call recordKnowledgeGap even though the tool missed', async () => {
-    mocks.mockRouteAsync.mockResolvedValueOnce({ pillar: 'reply', reason: 'manual-override' })
-
-    let resolveOnFinish: () => void
-    const onFinishDone = new Promise<void>((r) => { resolveOnFinish = r })
-
-    // The shape a greeting produces once the prompt's "Not an inbound message" branch
-    // is honoured: the tool may still have been called and missed, but the agent asks
-    // for the client's message instead of declaring an SOP gap.
-    mocks.mockStreamText.mockImplementationOnce(({ onFinish }: { onFinish: (r: Record<string, unknown>) => Promise<void> }) => {
-      const finish = {
-        ...mockFinalResult,
-        text: JSON.stringify({
-          clarifyingQuestion: "Paste the client's WhatsApp message and I'll draft a reply.",
-        }),
-        steps: [
-          {
-            toolResults: [
-              { toolName: 'retrieveReplySop', result: { found: false, reason: 'no_sop_match' } },
-            ],
-          },
-        ],
-      }
-      void onFinish(finish).then(resolveOnFinish)
-      return {
-        consumeStream: vi.fn(async () => {}),
-        toUIMessageStreamResponse: vi.fn(() => new Response('stream')),
-      }
-    })
-
-    await POST(buildRequest({
-      messages: [{ role: 'user', content: 'hi' }],
-      cid: 'conv-reply-047',
-      leadId: 'lead-001',
-    }))
-    await onFinishDone
-
-    // The bug: "hi" used to write a knowledgeGaps row with the topic "hi", polluting
-    // the feed that tells the senior coach which SOPs to write.
-    expect(mocks.mockRecordKnowledgeGap).not.toHaveBeenCalled()
-  })
-})
+// quick-kayinleong-111: 'quick-047: a non-inbound reply turn records NO knowledge gap' was RETIRED —
+// it routed to Reply, which is unreachable, so it only passed vacuously. The pure helper
+// replyAgentReportedSopGap keeps its own unit tests above.
 
 // ─── quick-kayinleong-050: persisted turns were truncated ─────────────────────
 //
@@ -2170,11 +1937,10 @@ describe('quick-070: onChunk checkpoints the reply mid-generation', () => {
 // ─── quick-kayinleong-106: Finder reads the property budget; everything else stays masked ───
 
 describe('quick-106: Finder budget carve-out (real pseudonymize)', () => {
-  /** Wire the mocked gate to the REAL pseudonymize, then POST one turn routed to `pillar`. */
-  async function sentToModel(pillar: 'finder' | 'reply' | 'coach', content: string, extra: object = {}) {
+  /** Wire the mocked gate to the REAL pseudonymize, then POST one turn. */
+  async function sentToModel(content: string, extra: object = {}) {
     const actual = await vi.importActual<typeof import('@/src/audit/pdpa')>('@/src/audit/pdpa')
     mocks.mockPseudonymize.mockImplementation(actual.pseudonymize)
-    mocks.mockRouteAsync.mockResolvedValueOnce({ pillar, reason: `heuristic-${pillar}:test` })
     await POST(buildRequest({ messages: [{ role: 'user', content }], cid: 'c-106', ...extra }))
     const args = mocks.mockStreamText.mock.calls.at(-1)?.[0] as {
       messages: Array<{ content: string }>
@@ -2183,45 +1949,40 @@ describe('quick-106: Finder budget carve-out (real pseudonymize)', () => {
   }
 
   it('Finder turn sends RM1.5mil-RM2.5mil to streamText unmasked', async () => {
-    const sent = await sentToModel('finder', 'Damansara Heights RM1.5mil-RM2.5mil')
+    const sent = await sentToModel('Damansara Heights RM1.5mil-RM2.5mil')
     expect(sent).toContain('RM1.5mil-RM2.5mil')
     expect(sent).not.toContain('<FIN_HASH:')
   })
 
   it('Finder turn with RM1.5MIL TO RM2.5MIL passes unmasked', async () => {
-    const sent = await sentToModel('finder', 'RM1.5MIL TO RM2.5MIL')
+    const sent = await sentToModel('RM1.5MIL TO RM2.5MIL')
     expect(sent).toBe('RM1.5MIL TO RM2.5MIL')
   })
 
   it('Finder income line is still masked', async () => {
-    const sent = await sentToModel('finder', 'I earn RM6000 a month, budget RM800k')
+    const sent = await sentToModel('I earn RM6000 a month, budget RM800k')
     expect(sent).toContain('<FIN_HASH:')
     expect(sent).not.toContain('RM6000')
     expect(sent).toContain('budget RM800k')
   })
 
   it('Finder still masks phone/IC/email', async () => {
-    const sent = await sentToModel('finder', 'RM1.5mil, 880101-14-5678, a@b.example.com, +60123456789')
+    const sent = await sentToModel('RM1.5mil, 880101-14-5678, a@b.example.com, +60123456789')
     expect(sent).toContain('RM1.5mil')
     expect(sent).toMatch(/<IC_HASH:/)
     expect(sent).toMatch(/<EMAIL_HASH:/)
     expect(sent).toMatch(/<PHONE_HASH:/)
   })
 
-  it('Reply turn still sends <FIN_HASH:', async () => {
-    const sent = await sentToModel('reply', 'lead says budget RM1.5mil', { leadId: 'lead-001' })
-    expect(sent).toContain('<FIN_HASH:')
-    expect(sent).not.toContain('1.5mil')
-  })
-
-  it('Coach turn still sends <FIN_HASH:', async () => {
-    const sent = await sentToModel('coach', 'what if client has RM1.5mil')
-    expect(sent).toContain('<FIN_HASH:')
-    expect(sent).not.toContain('1.5mil')
+  it('a Reply- or Coach-style turn (override reply/coach) gets the Finder carve-out too', async () => {
+    // There is no strict Reply/Coach path any more: override is ignored, so a "reply"
+    // request is a Finder turn and its property budget is readable (quick-kayinleong-111).
+    const sent = await sentToModel('lead says budget RM1.5mil', { leadId: 'lead-001', override: 'reply' })
+    expect(sent).toContain('RM1.5mil')
+    expect(sent).not.toContain('<FIN_HASH:')
   })
 
   it('the Finder re-pass is also gated: assertRedacted runs for it before streamText', async () => {
-    mocks.mockRouteAsync.mockResolvedValueOnce({ pillar: 'finder', reason: 'heuristic-finder:test' })
     await POST(buildRequest({ messages: [{ role: 'user', content: 'RM1.5mil' }], cid: 'c-106b' }))
     expect(mocks.mockAssertRedacted).toHaveBeenCalledTimes(2)
   })
