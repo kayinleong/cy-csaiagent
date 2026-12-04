@@ -84,7 +84,10 @@ async function sendMessage(page: Page, message: string): Promise<void> {
 
 // ─── Test suite ───────────────────────────────────────────────────────────────
 
-test.describe('Reply draft: copy-only, no auto-send, lead-selector, thumbs-down feedback', () => {
+// quick-kayinleong-111: the chat is Finder-only (the bosses asked for the Auto / Coach / Finder
+// switch to go). There is no Reply tab or lead picker to drive, so this suite is skipped, not
+// deleted: the Reply pillar's code is still in the codebase and these specs come back with it.
+test.describe.skip('Reply draft: copy-only, no auto-send, lead-selector, thumbs-down feedback', () => {
   test.beforeEach(async ({ page }) => {
     // Skip-guard: only run against a live deploy (mirrors the finder e2e convention).
     test.skip(!process.env.E2E_BASE_URL, 'Requires E2E_BASE_URL (live pilot stack + Plan 04-08 UI)')

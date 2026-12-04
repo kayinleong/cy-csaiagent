@@ -181,6 +181,8 @@ test.describe('Finder flow: paste criteria → match cards → collateral → re
 
   // ── SC5: Toggle the Finder override chip → assert routing ──────────────────
 
+  // quick-kayinleong-111: there is no pillar chip any more; every message goes to the Finder
+  // (asserted in app/api/chat/route.test.ts). Kept skipped for the record.
   test.skip('FINDER-03: Finder override chip forces Finder pillar routing', async ({ page }) => {
     // TODO: remove test.skip when pilot stack is live (see file header)
     // The override chip is rendered in the chat header (chat-header.tsx data-slot="chat-header")
