@@ -230,6 +230,15 @@ function toFinderRow(m: ProjectMatch, locationPref: string | null): FinderRow {
     ...(m.alternative?.kind === 'over_budget'
       ? { overBudgetRM: m.alternative.overByRM, overBudgetPct: m.alternative.overByPct }
       : {}),
+    // quick-kayinleong-111: the Availability column.
+    ...(m.availability
+      ? {
+          availability: m.availability.status,
+          ...(m.availability.layoutCount > 0
+            ? { soldOutLayouts: m.availability.soldOutLayouts, layoutCount: m.availability.layoutCount }
+            : {}),
+        }
+      : {}),
   }
 }
 

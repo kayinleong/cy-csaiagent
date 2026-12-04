@@ -552,3 +552,33 @@ describe('searchProjects tool: alternatives to a no_match', () => {
     expect(view.value.alternatives[0].alternative).toEqual({ kind: 'over_budget', overByRM: 420_000, overByPct: 28 })
   })
 })
+
+// ─── quick-kayinleong-111: the Availability column ────────────────────────────
+describe('searchProjects tool: availability reaches the table row', () => {
+  beforeEach(() => {
+    mocks.mockSearchProjects.mockReset()
+  })
+
+  it('copies the status, and the layout counts only when the project lists layouts', async () => {
+    const sink: FinderRowSink = { rows: [] }
+    await runTool(
+      {
+        found: true,
+        matches: [
+          { ...makeMatch(1), availability: { status: 'available', soldOutLayouts: 14, layoutCount: 18 } },
+          { ...makeMatch(2), availability: { status: 'sold_out', soldOutLayouts: 5, layoutCount: 5 } },
+          { ...makeMatch(3), availability: { status: 'available', soldOutLayouts: 0, layoutCount: 0 } },
+          makeMatch(4),
+        ],
+      },
+      sink,
+    )
+    expect(sink.rows.map((r) => [r.availability, r.soldOutLayouts, r.layoutCount])).toEqual([
+      ['available', 14, 18],
+      ['sold_out', 5, 5],
+      ['available', undefined, undefined],
+      [undefined, undefined, undefined],
+    ])
+    expect(sink.rows.every((r) => FinderRowSchema.safeParse(r).success)).toBe(true)
+  })
+})

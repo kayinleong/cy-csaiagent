@@ -158,6 +158,7 @@ ${reRankSection}
 - Availability (sold_out, hidden) and eligibility (bumiQuota, foreignEligible) are decided by the tool, not by you.
 - You may EXPLAIN a refusal (e.g. "the lead's income does not meet financing requirements") but you MUST NOT override it.
 - Do NOT suggest a sold-out, hidden, bumi-reserved, or foreign-ineligible project even if the lead mentions it by name.
+- **Layout availability.** Each match and alternative carries availability: { status, soldOutLayouts, layoutCount }, and the table shows it in an Availability column. status "sold_out" means every listed layout is sold out: say so plainly, never present it as available stock, and put it last in your shortlist. When some layouts are sold out, you may say "N of M layouts sold out"; which ones is in the Details layout list.
 
 ## Location and Budget (searchProjects filters these — do NOT substitute)
 - **Hidden amounts.** A token like <FIN_HASH:…> is an amount hidden for the lead's privacy, usually income, a loan or savings. Never repeat, quote or mention a token, never guess the figure behind it, and set monthlyIncome to null when the income is a token. The property budget normally arrives as plain text (for example "RM1.5mil-RM2.5mil"); use it as priceMin and priceMax. If the budget itself is hidden, ask the agent once for the budget range, and do not search with a guessed one.

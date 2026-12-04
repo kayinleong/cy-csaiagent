@@ -159,7 +159,7 @@ function withHighlights(
 }
 
 /** Name, Price, Size, Bedrooms, Tenure, Location, Highlight, Actions. */
-const COLUMN_COUNT = 8
+const COLUMN_COUNT = 9
 
 /**
  * Which group heading, if any, goes above `rows[index]` on this page
@@ -249,6 +249,8 @@ export function MatchTable({ rows, matches, summaries, heading, onAsk, className
               {tCol('colName')}
             </TableHead>
             <TableHead className="whitespace-nowrap">{tCol('colPrice')}</TableHead>
+            {/* quick-kayinleong-111: right after the price, so it is in view on a phone. */}
+            <TableHead className="whitespace-nowrap">{t('availabilityHeader')}</TableHead>
             <TableHead className="whitespace-nowrap">{t('colSize')}</TableHead>
             <TableHead className="whitespace-nowrap">{tCol('colBedrooms')}</TableHead>
             <TableHead className="whitespace-nowrap">{tCol('colTenure')}</TableHead>
@@ -328,6 +330,9 @@ export function MatchTable({ rows, matches, summaries, heading, onAsk, className
                         {t('overBudgetBadge', { pct: row.overBudgetPct })}
                       </span>
                     )}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap" data-slot="availability-cell">
+                    <AvailabilityCell row={row} />
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     {size ?? (
@@ -413,4 +418,43 @@ export function MatchTable({ rows, matches, summaries, heading, onAsk, className
       <Paginator page={page} pageCount={pageCount} onPageChange={setPage} />
     </div>
   )
+}
+
+/**
+ * The Availability cell (quick-kayinleong-111): "Sold out" when every listed layout is sold out,
+ * otherwise "Available", with "N of M layouts sold out" underneath when some are. An older
+ * persisted row has no `availability` and shows an em dash, never a guess.
+ */
+function AvailabilityCell({ row }: { row: FinderRow }) {
+  const t = useTranslations('chat.matchTable')
+  if (row.availability === 'sold_out') {
+    return (
+      <span
+        data-availability="sold_out"
+        className="inline-flex items-center rounded-full bg-destructive/10 px-2 py-0.5 text-[0.6875rem] font-semibold text-destructive"
+      >
+        {t('availabilitySoldOut')}
+      </span>
+    )
+  }
+  if (row.availability === 'available') {
+    const sold = row.soldOutLayouts ?? 0
+    const total = row.layoutCount ?? 0
+    return (
+      <span className="flex flex-col gap-0.5">
+        <span
+          data-availability="available"
+          className="inline-flex w-fit items-center rounded-full bg-primary/20 px-2 py-0.5 text-[0.6875rem] font-semibold text-foreground"
+        >
+          {t('availabilityAvailable')}
+        </span>
+        {sold > 0 && total > 0 && (
+          <span data-slot="availability-partial" className="text-[0.6875rem] text-muted-foreground">
+            {t('availabilityPartial', { sold, total })}
+          </span>
+        )}
+      </span>
+    )
+  }
+  return <span aria-hidden="true">{EM_DASH}</span>
 }

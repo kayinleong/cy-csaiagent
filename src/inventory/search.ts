@@ -177,6 +177,13 @@ export interface ProjectMatch {
    *     `locationText`; there is no distance data, so it is never "near".
    */
   alternative?: { kind: 'over_budget'; overByRM: number; overByPct: number } | { kind: 'other_area' }
+  /**
+   * Layout availability from the stored `unitTypes` sold-out flags (quick-kayinleong-111), for
+   * the table's Availability column. `sold_out` only when the project lists layouts and every
+   * one is sold out; otherwise `available` (search returns status 'active' projects only).
+   * Optional so hand-built results (tests, the offline path) stay valid; searchProjects sets it.
+   */
+  availability?: { status: 'available' | 'sold_out'; soldOutLayouts: number; layoutCount: number }
   /** Criteria fields that drove this match — grounding citation. */
   matchedCriteria: {
     segment: ParsedCriteria['segment']
@@ -1397,6 +1404,7 @@ function toProjectMatch(
     // Present only when the location gate ran (quick-kayinleong-103).
     ...(opts.locationMatch ? { locationMatch: opts.locationMatch } : {}),
     ...(opts.alternative ? { alternative: opts.alternative } : {}),
+    availability: layoutAvailability(doc.unitTypes),
     matchedCriteria: {
       segment: criteria.segment,
       priceMax: opts.claimsBudget && positiveOrNull(doc.priceValue) !== null ? criteria.priceMax : null,
@@ -1405,6 +1413,20 @@ function toProjectMatch(
       locationPref: opts.claimsLocation ? criteria.locationPref : null,
       bedrooms: criteria.bedrooms !== null && doc.bedrooms === criteria.bedrooms ? criteria.bedrooms : null,
     },
+  }
+}
+
+/**
+ * A project's layout availability (quick-kayinleong-111): every layout in the stored list
+ * (not the capped summary list), sold out only when all of them are.
+ */
+export function layoutAvailability(units: unknown): NonNullable<ProjectMatch['availability']> {
+  const list = Array.isArray(units) ? units.filter((u) => u !== null && typeof u === 'object') : []
+  const soldOutLayouts = list.filter((u) => (u as { soldOut?: unknown }).soldOut === true).length
+  return {
+    status: list.length > 0 && soldOutLayouts === list.length ? 'sold_out' : 'available',
+    soldOutLayouts,
+    layoutCount: list.length,
   }
 }
 

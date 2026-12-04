@@ -2227,3 +2227,35 @@ describe('quick-kayinleong-110: a no_match carries labelled alternatives', () =>
     if (result.found) expect(result.matches.every((m) => m.alternative === undefined)).toBe(true)
   })
 })
+
+describe('quick-kayinleong-111: layout availability', () => {
+  it('sold out only when every listed layout is sold out; no layout list is available', async () => {
+    const { layoutAvailability } = await import('@/src/inventory/search')
+    const u = (soldOut?: boolean) => ({ label: 'L', sizeSqft: null, bedrooms: null, priceMinRM: null, priceMaxRM: null, raw: 'r', ...(soldOut ? { soldOut } : {}) })
+    expect(layoutAvailability([u(true), u(true)])).toEqual({ status: 'sold_out', soldOutLayouts: 2, layoutCount: 2 })
+    expect(layoutAvailability([u(true), u(), u()])).toEqual({ status: 'available', soldOutLayouts: 1, layoutCount: 3 })
+    expect(layoutAvailability([])).toEqual({ status: 'available', soldOutLayouts: 0, layoutCount: 0 })
+    expect(layoutAvailability(undefined)).toEqual({ status: 'available', soldOutLayouts: 0, layoutCount: 0 })
+  })
+
+  it('every match carries it', async () => {
+    vi.resetModules()
+    mockEmbedText.mockImplementation(async () => STUB_QUERY_VECTOR)
+    mockWhereFn.mockImplementation((..._args: [string, string, unknown]) => ({ where: mockWhereFn, get: mockProjectsGet, orderBy: mockWhereFn }))
+    const dc = {
+      ...FIXTURES['proj-active-a'],
+      unitTypes: [
+        { label: 'S1', sizeSqft: 904, bedrooms: 1, priceMinRM: 1_200_000, priceMaxRM: 1_350_000, raw: 'r' },
+        { label: 'B1', sizeSqft: 1668, bedrooms: 2, priceMinRM: null, priceMaxRM: null, raw: 'r', soldOut: true },
+      ],
+    }
+    mockProjectsGet.mockResolvedValue(makeAdHocSnap([{ id: 'dc', doc: dc }]))
+    const { searchProjects } = await import('@/src/inventory/search')
+    const result = await searchProjects({
+      segment: 'unknown', priceMin: null, priceMax: null, monthlyIncome: null, nationality: 'unknown',
+      bumiputera: null, locationPref: null, bedrooms: null, freeText: 'anything',
+    })
+    expect(result.found).toBe(true)
+    if (result.found) expect(result.matches[0].availability).toEqual({ status: 'available', soldOutLayouts: 1, layoutCount: 2 })
+  })
+})
