@@ -16,7 +16,7 @@
     "sessionExpired": "您的会话已过期，请重新登录。"
   },
   "chat": {
-    "placeholder": "询问有关D2房产、SOP或您的入职培训旅程的任何问题…",
+    "placeholder": "询问 D2 项目——地区、预算、房间数…",
     "send": "发送",
     "thinking": "思考中…",
     "emptyState": "您好！我是您的D2经纪助手。请随时询问有关D2房产、入职步骤或销售SOP的问题。",
@@ -24,12 +24,16 @@
     "heroGreetingNoName": "准备好完成你的第一单交易了吗？",
     "heroSubtitle": "询问 D2 项目、销售 SOP 或你的入职培训旅程。或粘贴客户消息，我会用你的语气起草回复。",
     "heroSubtitleNoReply": "询问 D2 项目、销售 SOP 或你的入职培训旅程。",
+    "heroSubtitleFinder": "告诉我客户想要的地区、预算和房间数，我会帮你找到符合的 D2 项目。",
     "footerDisclosure": "你正在与 AI 对话。随时可升级联系你的教练。",
     "suggestions": {
       "finder": "帮我找 Bangsar 的两房单位，预算 90 万",
       "coachViewing": "带我走一遍我的第一次客户看房",
       "reply": "起草：Bangsahill Park 的贷款资格",
-      "coachPricing": "Royal Suites 的价格结构是怎样的？"
+      "coachPricing": "Royal Suites 的价格结构是怎样的？",
+      "finderInvest": "KLCC 一百万令吉以下的投资项目",
+      "finderFamily": "Mont Kiara 适合家庭的三房单位，约一百五十万令吉",
+      "finderCompare": "比较 Pavilion Damansara Heights 和 DC Residensi"
     },
     "citationLabel": "来源",
     "citations": "参考来源",
@@ -140,7 +144,11 @@
         "maintenanceFee": "管理费",
         "fromPrice": "起价",
         "psfRate": "每平方尺价格"
-      }
+      },
+      "availabilityHeader": "供应情况",
+      "availabilityAvailable": "有售",
+      "availabilitySoldOut": "已售罄",
+      "availabilityPartial": "{total} 个户型中 {sold} 个已售罄"
     },
     "summary": {
       "title": "摘要",

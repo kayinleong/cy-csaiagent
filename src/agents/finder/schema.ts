@@ -332,6 +332,18 @@ export const FinderRowSchema = z.object({
   alternative: z.enum(['over_budget', 'other_area']).optional(),
   overBudgetRM: z.number().optional(),
   overBudgetPct: z.number().optional(),
+  /**
+   * Layout availability, from the stored `unitTypes` sold-out flags (quick-kayinleong-111).
+   * SERVER-computed, never model-authored:
+   *   - `sold_out`: the project lists layouts and EVERY one is sold out;
+   *   - `available`: otherwise, including a project with no layout list (search returns
+   *     status 'active' projects only, which D2 is selling).
+   * `soldOutLayouts` / `layoutCount` back the "N of M layouts sold out" note; absent when the
+   * project lists no layouts. Optional so an older persisted row decodes and shows no badge.
+   */
+  availability: z.enum(['available', 'sold_out']).optional(),
+  soldOutLayouts: z.number().optional(),
+  layoutCount: z.number().optional(),
 })
 
 /**

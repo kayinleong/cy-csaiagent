@@ -14,7 +14,7 @@
     "sessionExpired": "Your session has expired. Please sign in again."
   },
   "chat": {
-    "placeholder": "Ask anything about D2 properties, SOPs, or your onboarding journey…",
+    "placeholder": "Ask about D2 projects — area, budget, bedrooms…",
     "send": "Send",
     "thinking": "Thinking…",
     "emptyState": "Hi! I'm your D2 Agent Assistant. Ask me anything about D2 properties, onboarding steps, or sales SOPs.",
@@ -22,12 +22,16 @@
     "heroGreetingNoName": "Ready to close your first deal?",
     "heroSubtitle": "Ask about D2 projects, sales SOPs, or your onboarding journey. Or paste a client message and I'll draft a reply in your voice.",
     "heroSubtitleNoReply": "Ask about D2 projects, sales SOPs, or your onboarding journey.",
+    "heroSubtitleFinder": "Tell me the area, budget and bedrooms your client wants, and I will find matching D2 projects.",
     "footerDisclosure": "You're chatting with AI. Escalate to your coach any time.",
     "suggestions": {
       "finder": "Find me a 2-bedroom in Bangsar, budget 900k",
       "coachViewing": "Walk me through my first client viewing",
       "reply": "Draft: loan eligibility for Bangsahill Park",
-      "coachPricing": "What's the pricing structure for Royal Suites?"
+      "coachPricing": "What's the pricing structure for Royal Suites?",
+      "finderInvest": "Investment projects in KLCC under RM1 million",
+      "finderFamily": "3-bedroom for a family in Mont Kiara, around RM1.5 million",
+      "finderCompare": "Compare Pavilion Damansara Heights and DC Residensi"
     },
     "citationLabel": "Source",
     "citations": "Sources",
@@ -138,7 +142,11 @@
         "maintenanceFee": "Maintenance fee",
         "fromPrice": "From price",
         "psfRate": "Price per sqft"
-      }
+      },
+      "availabilityHeader": "Availability",
+      "availabilityAvailable": "Available",
+      "availabilitySoldOut": "Sold out",
+      "availabilityPartial": "{sold} of {total} layouts sold out"
     },
     "summary": {
       "title": "Summary",

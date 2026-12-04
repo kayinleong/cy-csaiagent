@@ -16,7 +16,7 @@
     "sessionExpired": "Sesi anda telah tamat. Sila log masuk semula."
   },
   "chat": {
-    "placeholder": "Tanya apa sahaja tentang hartanah D2, SOP, atau perjalanan onboarding anda…",
+    "placeholder": "Tanya tentang projek D2 — kawasan, bajet, bilik tidur…",
     "send": "Hantar",
     "thinking": "Sedang berfikir…",
     "emptyState": "Hai! Saya Pembantu Ejen D2 anda. Tanya saya apa sahaja tentang hartanah D2, langkah onboarding, atau SOP jualan.",
@@ -24,12 +24,16 @@
     "heroGreetingNoName": "Bersedia untuk menutup jualan pertama anda?",
     "heroSubtitle": "Tanya tentang projek D2, SOP jualan, atau perjalanan onboarding anda. Atau tampal mesej pelanggan dan saya akan draf balasan dalam gaya anda.",
     "heroSubtitleNoReply": "Tanya tentang projek D2, SOP jualan, atau perjalanan onboarding anda.",
+    "heroSubtitleFinder": "Beritahu saya kawasan, bajet dan bilangan bilik yang pelanggan anda mahu, dan saya akan cari projek D2 yang sepadan.",
     "footerDisclosure": "Anda sedang berbual dengan AI. Hubungi jurulatih anda pada bila-bila masa.",
     "suggestions": {
       "finder": "Cari saya unit 2 bilik di Bangsar, bajet 900k",
       "coachViewing": "Bimbing saya melalui sesi lihat rumah pertama saya",
       "reply": "Draf: kelayakan pinjaman untuk Bangsahill Park",
-      "coachPricing": "Apakah struktur harga untuk Royal Suites?"
+      "coachPricing": "Apakah struktur harga untuk Royal Suites?",
+      "finderInvest": "Projek pelaburan di KLCC bawah RM1 juta",
+      "finderFamily": "Unit 3 bilik untuk keluarga di Mont Kiara, sekitar RM1.5 juta",
+      "finderCompare": "Bandingkan Pavilion Damansara Heights dan DC Residensi"
     },
     "citationLabel": "Sumber",
     "citations": "Sumber-sumber",
@@ -140,7 +144,11 @@
         "maintenanceFee": "Yuran penyelenggaraan",
         "fromPrice": "Harga dari",
         "psfRate": "Harga sekaki persegi"
-      }
+      },
+      "availabilityHeader": "Ketersediaan",
+      "availabilityAvailable": "Tersedia",
+      "availabilitySoldOut": "Habis dijual",
+      "availabilityPartial": "{sold} daripada {total} jenis unit habis dijual"
     },
     "summary": {
       "title": "Ringkasan",
