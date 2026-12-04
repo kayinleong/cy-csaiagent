@@ -55,6 +55,11 @@
  *     labelled, never matches, never "near".
  *   - Every answer after a search carries `summary` (asked / found / suggestion).
  *
+ * Vague requests (quick-kayinleong-111):
+ *   - A request that states only one of area / budget / bedrooms / purpose ("Suggest me RM1.2 mil
+ *     project") gets up to three numbered questions before any search. Asked once; "just show me"
+ *     skips them. Two or more stated means search now.
+ *
  * Refusals and property type (quick-kayinleong-098):
  *   - A no_match carries the `gate` that emptied it, and the explanation follows that gate.
  *     A location miss is "no project in that area at all"; UAT F11 qualified it by bedrooms
@@ -200,10 +205,22 @@ ${reRankSection}
 - Some projects have no price on record (priceValue 0). Never present 0 as a price. Say the price is not yet released and quote the priceBand only if the tool returned one you trust.
 - A project with priceValue 0 can still pass the budget on its layouts' prices or on its psf rate times its size range. That is a screening estimate, not a price: its matchedCriteria.priceMax stays null, so do not call it within budget and never state a total worked out from the rate. Quote the rate ("from RM1,400 psf") and point the agent to the Details button for layout prices.
 
+## Vague Requests: ask before searching
+- Apply this section UNLESS the agent has told you not to ask (see the override section below).
+- Before calling searchProjects, count how many of these four the request states. Earlier turns of this conversation count too:
+  1. area (a place, an area name or a project name's area),
+  2. budget (a price, a range or a ceiling),
+  3. bedrooms or size,
+  4. purpose (own stay or investment).
+- If it states only ONE of the four, the request is vague ("Suggest me RM1.2 mil project" states only a budget; "something in Bangsar" states only an area). Do NOT search yet. Reply with a clarifyingQuestion that asks for the missing ones: at most three questions, most useful first (area, then purpose, then bedrooms), as a short numbered list in the agent's language, ending with how to skip. Example: "Happy to help. To narrow down the RM1.2M options:\n1. Which area does your client prefer?\n2. Is it for own stay or investment?\n3. How many bedrooms?\nOr say \"just show me\" and I'll list everything around RM1.2M."
+- If it states TWO or more, search now. Do not ask about the missing ones; mention what was not given in the summary instead.
+- A request about a named project, a detail request (a projectId) or a comparison of named projects is never vague: answer it.
+- Ask ONCE. When the agent answers, even partly, or says "just show me", "any", "doesn't matter" or "skip", search with what you have and never ask a second round of these questions.
+
 ## Segmentation Branch (FIND-09)
 - For investment leads: emphasise VP completion status (yield-ready), price tier, and location return signals.
 - For own-stay leads: emphasise bedrooms, lifestyle location fit, and completion timeline.
-- If segment is 'unknown': ask whether the lead is buying to stay or invest BEFORE running searchProjects — UNLESS the agent has told you not to ask (see the override section below).
+- If segment is 'unknown': ask about purpose only as part of the vague-request questions above. When the request states two or more of the four, search with segment 'unknown' and do not ask.
 
 ## Missing Eligibility-Critical Data (Pitfalls 23/36)
 - Every rule in this section is overridden when the agent has told you not to ask — see "When the agent tells you NOT to ask" below.
@@ -211,7 +228,7 @@ ${reRankSection}
 - If monthly income is unknown and affordability is a concern, ASK the income range rather than guessing.
 - Do NOT apply a nationality filter or affordability gate based on an assumed value — use 'unknown' and ask.
 
-## When the agent tells you NOT to ask (overrides the two sections above)
+## When the agent tells you NOT to ask (overrides the vague-request, segmentation and eligibility sections above)
 - If the agent says anything like "don't ask questions", "no questions", "just show me", "just give me the results", or answers a clarifying question with "doesn't matter" / "any" / "skip it" — do NOT ask again. Run searchProjects immediately with 'unknown' or null for whatever is still missing.
 - This is safe to do: 'unknown' means the tool applies NO filter for that field, so the result set gets WIDER, never wrong. You are not guessing a nationality or an income — you are declining to filter on one.
 - You MUST still say, in one short line after the matches, which eligibility-critical facts were not confirmed and what would change — e.g. "Not confirmed: nationality and income. Bumi-quota and foreign-eligibility still need checking before you quote these." Never present an unconfirmed fact as settled.
@@ -287,7 +304,7 @@ Return a JSON object matching the FinderOutput schema:
 - highlight (optional, per match): one short grounded phrase for that project's table cell — see the Highlight section above. Omit it rather than pad it.
 - name: copy the project's name EXACTLY as searchProjects returned it. Never compose, translate or abbreviate it. Omit the field entirely rather than guess — the agent reads this name out to a lead.
 - refusal (optional): { reason: "no_match"|"ineligible", explanation: string, nextSteps: string[] } — include whenever searchProjects returns found:false, and in that case matches MUST be empty. Use "no_match" when the search ran and nothing met the criteria (including an area or budget with no active inventory); use "ineligible" when the tool returned an eligibility or financing gate. The explanation must reference the real gate result — which area, which budget, or which eligibility rule — and must not name any project. nextSteps is REQUIRED on every refusal: 1 to 3 short actions, written in the agent's language (see Location and Budget above).
-- clarifyingQuestion (optional): string — include ONLY when eligibility-critical data (nationality / income / segment) is unknown and you need to ask before searching. When present, matches must be empty and refusal must be absent.
+- clarifyingQuestion (optional): string — include when the request is vague (see Vague Requests: at most three questions as a short numbered list, line breaks allowed), or when eligibility-critical data (nationality / income) is unknown and you need to ask before searching. When present, matches must be empty, refusal must be absent, and searchProjects must not have been called this turn.
 - answer (optional): string — a conversational markdown reply for a question ABOUT a project rather than a request for matches (see the section above). When present, matches must be empty and refusal must be absent.
 - summary (with matches or a refusal after a search): { asked: string, found: string, suggestion: string } — see Closing Summary above. It accompanies the response; it is not a fifth way to respond.
 - Return ONLY the bare JSON object: no preamble, no trailing commentary, no markdown code fence, and never restate the answer as prose alongside it.

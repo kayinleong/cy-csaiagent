@@ -89,9 +89,12 @@ export function MatchList({ output, onAsk, className }: MatchListProps) {
         data-state="clarifying"
         className={cn('flex flex-col gap-3', className)}
       >
-        <p className="text-sm text-muted-foreground leading-relaxed">
-          {clarifyingQuestion}
-        </p>
+        {/* quick-kayinleong-111: a vague request gets up to three numbered questions, so the
+            question renders as (sanitised) markdown, which keeps the list and its line breaks.
+            It used to be one muted paragraph, which ran a numbered list together. */}
+        <div className="text-sm leading-relaxed">
+          <MarkdownMessage content={clarifyingQuestion} />
+        </div>
       </div>
     )
   }

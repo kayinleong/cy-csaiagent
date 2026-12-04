@@ -763,6 +763,18 @@ describe('quick-kayinleong-050: finder prompt permits the honest no_match refusa
     expect(prompt).toContain('Without alternatives, the refusal reads exactly as before, and you suggest no project at all')
   })
 
+  it('quick-kayinleong-111: a vague request gets up to three questions before any search, asked once', async () => {
+    const { FINDER_SYSTEM_PROMPT: prompt } = await import('./prompt')
+    expect(prompt).toContain('## Vague Requests: ask before searching')
+    expect(prompt).toContain('If it states only ONE of the four, the request is vague')
+    expect(prompt).toContain('"Suggest me RM1.2 mil project" states only a budget')
+    expect(prompt).toContain('at most three questions')
+    expect(prompt).toContain('If it states TWO or more, search now')
+    expect(prompt).toContain('Ask ONCE')
+    // The old unconditional purpose question is gone: it would ask even on a specific request.
+    expect(prompt).not.toContain('ask whether the lead is buying to stay or invest BEFORE running searchProjects')
+  })
+
   it('quick-kayinleong-110: alternatives are labelled, and every search answer ends with a summary', async () => {
     const { FINDER_SYSTEM_PROMPT: prompt } = await import('./prompt')
     expect(prompt).toContain('"over_budget"')
