@@ -31,7 +31,9 @@ function req(k: string): string {
   return v;
 }
 const EMAIL = req("SKOOL_EMAIL");
-const PASSWORD = req("SKOOL_PASSWORD");
+// Optional (quick-kayinleong-112): leave it unset and the human types the password
+// into the window themself, so it never has to sit in an env file.
+const PASSWORD = process.env.SKOOL_PASSWORD || "";
 const CLASSROOM_URL = req("SKOOL_CLASSROOM_URL");
 const WAIT_MS = Number(process.env.SKOOL_LOGIN_WAIT_MS || 480_000); // 8 min
 
@@ -80,8 +82,12 @@ async function main() {
     const pass = page.locator('#password, input[type="password"]').first();
     if (await email.count()) {
       await email.fill(EMAIL);
-      await pass.fill(PASSWORD).catch(() => {});
-      console.log("[login] pre-filled credentials (not submitted)");
+      if (PASSWORD) {
+        await pass.fill(PASSWORD).catch(() => {});
+        console.log("[login] pre-filled credentials (not submitted)");
+      } else {
+        console.log("[login] pre-filled the email only — type the password in the window");
+      }
     }
   } catch (e) {
     console.log("[login] pre-fill skipped:", (e as Error).message);
