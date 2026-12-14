@@ -109,6 +109,10 @@ ROOMS_CASES = [
     ("4+2 Bedroom, 5 Bathrooms + 1 Powder", 4), ("5+2 Bedrooms, 6 Bathrooms", 5),
     # quick-kayinleong-105: a range is not one layout's count
     ("1 bedroom up to 4+1 bedroom", None), ("2-3 Bedrooms", None), ("1 to 3 bedrooms", None),
+    # quick-kayinleong-112: "room(s)" right after the count, and the "Dual Key" prefix
+    ("1room, 1+1bathrooms", 1), ("2rooms, 2bathrooms", 2), ("3+1rooms, 3+1bathrooms + 1 powder room", 3),
+    ("4+1 rooms+1 flexi+1 utility, 4+1 bathrooms", 4), ("1+1 Rooms", 1), ("2+1 Rooms", 2),
+    ("Dual Key 2 Rooms", 2), ("3 bathrooms", None), ("2 rooms - 1 to 3 bedrooms", None),
 ]
 LAYOUT_CASES = [("2 Bedroom + 1", "2BR+1"), ("3 Bedrooms + 1+1", "3BR+1+1"), ("2 Bedrooms + 1 + 1", "2BR+1+1"),
                 ("1 Bedroom", "1BR")]

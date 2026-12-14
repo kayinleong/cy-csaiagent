@@ -220,7 +220,10 @@ def parse_size(size_text):
 
 
 _STUDIO = re.compile(r"^\s*studio\b", re.I)
-_BEDS = re.compile(r"^\s*(\d{1,2})\s*(?:\+\s*\d\s*)*bed", re.I)
+# quick-kayinleong-112: the 14 Dec sheet also writes "1room", "3+1rooms", "2+1 Rooms" and
+# "Dual Key 2 Rooms" (Beverly TRX, Divine KLCC). "room" must follow the count directly, so
+# "1 flexi room" and "3 bathrooms" still read as nothing.
+_BEDS = re.compile(r"^\s*(?:dual\s*key\s*)?(\d{1,2})\s*(?:\+\s*\d\s*)*(?:bed|rooms?\b)", re.I)
 
 
 _ROOMS_RANGE = re.compile(r"\bup\s*to\b|\d\s*(?:-|–|to)\s*\d+\s*(?:\+\s*\d\s*)?bed", re.I)
