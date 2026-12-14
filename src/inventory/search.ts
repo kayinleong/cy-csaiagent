@@ -50,6 +50,17 @@
  *     Investment vs own-stay MUST still produce a different top-1/top-3 for the same
  *     eligible set (Pitfall 4).
  *
+ *   RANK ORDER (quick-kayinleong-112 — Skool heat):
+ *     1. in-area before nearby (only when a location was given; quick-103).
+ *     2. more Skool 🔥 first (`heatOf(doc)`, `ProjectDoc.heat`; absent = 0). 🔥🔥🔥 is D2's main
+ *        focus project, 🔥 niche / cross-sell only.
+ *     3. the relevance order above: relevance tier, then segment weights, then vector score.
+ *     Heat runs AFTER every gate (status, eligibility, location, property type, price,
+ *     affordability), so it only reorders what already passed them — it never admits a project.
+ *     It is an invisible ranking signal: no table column, no prompt wording.
+ *     "Other areas" alternatives of a no_match are heat-first too; `over_budget` alternatives
+ *     stay cheapest-first.
+ *
  *   GROUNDING (`matchedCriteria`):
  *     `matchedCriteria` echoes ONLY criteria that were genuinely applied to that project.
  *     It previously asserted "within budget (max RM800k)" and "location preference: Cheras"
@@ -1043,6 +1054,16 @@ function applySegmentWeights(
   })
 }
 
+/**
+ * A project's Skool heat: its 🔥 count (quick-kayinleong-112). `ProjectDoc.heat` when it is a
+ * finite number >= 0 (floored to an integer), else 0, so an absent, NaN, negative, infinite
+ * or non-numeric value never ranks a project up or throws.
+ */
+export function heatOf(doc: { heat?: unknown }): number {
+  const heat = doc.heat
+  return typeof heat === 'number' && Number.isFinite(heat) && heat >= 0 ? Math.floor(heat) : 0
+}
+
 /** Bucket a dot-product score into a coarse relevance tier (higher = more relevant). */
 function relevanceTier(score: number): number {
   return Math.floor(score / RELEVANCE_TIER_WIDTH)
@@ -1318,11 +1339,17 @@ export async function searchProjects(criteria: ParsedCriteria): Promise<SearchRe
   // quick-kayinleong-085 SPLIT the cap: this slice is now MAX_ROWS (the client table's
   // ceiling) and MAX_MATCHES bounds only what `toModelOutput` hands the model. Slicing
   // here at MAX_MATCHES was capping the TABLE at 8 rows for a query with 50 real answers.
-  const weighted = applySegmentWeights(relevant, criteria.segment)
+  const segmentOrdered = applySegmentWeights(relevant, criteria.segment)
+
+  // ── SKOOL HEAT FIRST (quick-kayinleong-112) ─────────────────────────────
+  // More 🔥 in the Skool title = a higher marketing priority, so it ranks ahead of the
+  // relevance/segment order. `Array.prototype.sort` is stable, so equal heat keeps the order
+  // above. This runs AFTER every gate, so heat only reorders what already passed them.
+  const weighted = [...segmentOrdered].sort((a, b) => heatOf(b.doc) - heatOf(a.doc))
 
   // ── IN-AREA FIRST (quick-kayinleong-103) ────────────────────────────────
   // A project that only sits around the requested area ranks after every project in it,
-  // whatever its score, so the in-area projects lead the table and the model's top
+  // whatever its score or heat, so the in-area projects lead the table and the model's top
   // MAX_MATCHES. Stable: each group keeps the order above.
   const locationMatchById = new Map<string, LocationMatch>()
   if (needles !== null) {
@@ -1448,8 +1475,9 @@ export function layoutAvailability(units: unknown): NonNullable<ProjectMatch['av
  *      areas here), of the requested property type, passing the budget gate with a STATED from
  *      price when a budget was given (an estimate-only project showed an empty price cell in
  *      the first real run, so the agent could not see why it was "in budget"), ranked by
- *      relevance to the query above `MIN_RELEVANCE`. There is no distance data, so the order
- *      is relevance, never proximity, and nothing may call these "near".
+ *      Skool heat (more 🔥 first, quick-kayinleong-112) and then by relevance to the query
+ *      above `MIN_RELEVANCE`. There is no distance data, so the order is never proximity, and
+ *      nothing may call these "near". Over-budget alternatives ignore heat: cheapest first.
  * Both respect the income ceiling when an income was given. The result is unchanged when
  * there are none, so a refusal with nothing to offer reads exactly as before.
  */
@@ -1503,7 +1531,8 @@ async function withAlternatives(
   const others = otherPool
     .map(({ id, doc }) => ({ id, doc, score: scoreOf(doc) }))
     .filter(({ score }) => score >= MIN_RELEVANCE)
-    .sort((a, b) => b.score - a.score)
+    // quick-kayinleong-112: more Skool 🔥 first, then the relevance order.
+    .sort((a, b) => heatOf(b.doc) - heatOf(a.doc) || b.score - a.score)
     .slice(0, MAX_ALTERNATIVES)
 
   const alternatives: ProjectMatch[] = [
@@ -1590,10 +1619,14 @@ export async function queryInventory(
   }
 
   const snap = await q.get()
-  return snap.docs.map((d) => ({
+  const rows = snap.docs.map((d) => ({
     ...(d.data() as ProjectDoc),
     projectId: d.id,
   }))
+  // quick-kayinleong-112: no caller-requested sort exists here (Firestore returns document-id
+  // order), so the default order is Skool heat first. Stable: equal heat keeps that order, and
+  // the filters above are untouched — heat only reorders rows that already passed them.
+  return rows.sort((a, b) => heatOf(b) - heatOf(a))
 }
 
 // ─── Single-project detail lookup (quick-kayinleong-088) ──────────────────────

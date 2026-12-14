@@ -381,6 +381,15 @@ describe('queryInventory strips the embedding (quick-kayinleong-088)', () => {
     expect('description' in rows[0]).toBe(false)
   })
 
+  it('quick-kayinleong-112: the Skool sync fields never reach the model', async () => {
+    const { toInventoryRows } = await import('./tools')
+    const rows = toInventoryRows([
+      { ...makeProjectDoc(0), heat: 3, skoolId: 'abc123', skoolSection: 'Project List: KL South' },
+    ])
+    for (const key of ['heat', 'skoolId', 'skoolSection']) expect(key in rows[0]).toBe(false)
+    expect(JSON.stringify(rows)).not.toContain('abc123')
+  })
+
   it('a short write-up is not flagged as truncated', async () => {
     const { toInventoryRows } = await import('./tools')
     const rows = toInventoryRows([{ ...makeProjectDoc(0), description: 'Short.' }])

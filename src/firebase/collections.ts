@@ -420,6 +420,28 @@ export interface ProjectDoc {
   clientWorkbookFields?: ClientWorkbookField[]
   /** When the client sheet was last applied to this project. Absent = never. */
   clientWorkbookImportedAt?: Date | FieldValue
+  /**
+   * The number of 🔥 icons in this project's Skool classroom title (quick-kayinleong-112):
+   * 🔥 = niche / cross-sell only, 🔥🔥 = some partners promoting, 🔥🔥🔥 = D2's main focus.
+   * Integer 0..N; absent means 0. A RANKING signal only: `searchProjects` lists a project
+   * with more 🔥 ahead of one with fewer, after the in-area-first rule and before the
+   * relevance order, and it never admits a project any gate removed. Read it through
+   * `heatOf` (`src/inventory/search.ts`). Set only by the inventory sync scripts.
+   * NOT embedded (not in `EMBEDDING_RELEVANT_FIELDS`), so changing it never re-embeds.
+   */
+  heat?: number
+  /**
+   * The Skool classroom course id (the `?md=` value) this project was synced from
+   * (quick-kayinleong-112). The stable key for future Skool syncs, so a renamed title can
+   * still be matched. Absent for projects that never came from Skool. Not embedded.
+   */
+  skoolId?: string
+  /**
+   * The Skool "Project List: …" section title this project sits under (quick-kayinleong-112).
+   * Informational, kept for audits of the sync. Absent for projects that never came from
+   * Skool. Not embedded.
+   */
+  skoolSection?: string
   /** 1024-d normalized vector (Gemini gemini-embedding-001) */
   embedding: number[]
 }

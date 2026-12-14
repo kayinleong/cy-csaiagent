@@ -2259,3 +2259,218 @@ describe('quick-kayinleong-111: layout availability', () => {
     if (result.found) expect(result.matches[0].availability).toEqual({ status: 'available', soldOutLayouts: 1, layoutCount: 2 })
   })
 })
+
+describe('quick-kayinleong-112: Skool heat ranks first', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    mockEmbedText.mockReset()
+    mockProjectsGet.mockReset()
+    mockWhereFn.mockReset()
+    mockEmbedText.mockImplementation(async () => STUB_QUERY_VECTOR)
+    mockWhereFn.mockImplementation(() => ({
+      where: mockWhereFn,
+      get: mockProjectsGet,
+      orderBy: mockWhereFn,
+    }))
+  })
+
+  const base = FIXTURES['proj-active-a']
+  // dot(STUB_QUERY_VECTOR, vec(v)) === v, so v is the relevance score.
+  const vec = (v: number) => Array.from({ length: 1024 }, (_, i) => (i === 0 ? v : 0.01))
+  const doc = (name: string, locationText: string, extra: Record<string, unknown> = {}) => ({
+    ...base,
+    name,
+    locationText,
+    priceValue: 700_000,
+    embedding: vec(0.6),
+    ...extra,
+  })
+  const criteria = (over: Record<string, unknown> = {}) => ({
+    segment: 'unknown' as const,
+    priceMin: null,
+    priceMax: null,
+    monthlyIncome: null,
+    nationality: 'unknown' as const,
+    bumiputera: null,
+    locationPref: null,
+    bedrooms: null,
+    freeText: 'a project',
+    ...over,
+  })
+  const ids = (matches: Array<{ projectId: string }>) => matches.map((m) => m.projectId)
+
+  it('(i) a higher heat outranks a higher similarity score when no location is given', async () => {
+    mockProjectsGet.mockResolvedValue(
+      makeAdHocSnap([
+        { id: 'cold-best-match', doc: doc('Cold Best', 'Cheras', { embedding: vec(0.9) }) },
+        { id: 'warm', doc: doc('Warm', 'Cheras', { heat: 2, embedding: vec(0.5) }) },
+        { id: 'hot-weakest-match', doc: doc('Hot Weak', 'Cheras', { heat: 3, embedding: vec(0.3) }) },
+      ]),
+    )
+    const { searchProjects } = await import('@/src/inventory/search')
+    const result = await searchProjects(criteria())
+    expect(result.found).toBe(true)
+    if (!result.found) return
+    expect(ids(result.matches)).toEqual(['hot-weakest-match', 'warm', 'cold-best-match'])
+  })
+
+  it('(ii) an in-area low-heat project still precedes a nearby high-heat project', async () => {
+    mockProjectsGet.mockResolvedValue(
+      makeAdHocSnap([
+        {
+          id: 'nearby-hot',
+          doc: doc('One Eleven Menerung @ Bangsar', 'Bangsar, between BSC & Pavilion Damansara Heights', {
+            heat: 3,
+            embedding: vec(0.9),
+          }),
+        },
+        { id: 'in-area-cold', doc: doc('The Cedar Damansara Heights', 'Damansara Heights, Centre of KL') },
+        {
+          id: 'in-area-warm',
+          doc: doc('Pavilion Damansara Heights', 'Damansara Heights, Centre of KL', { heat: 2 }),
+        },
+      ]),
+    )
+    const { searchProjects } = await import('@/src/inventory/search')
+    const result = await searchProjects(criteria({ locationPref: 'Damansara Heights' }))
+    expect(result.found).toBe(true)
+    if (!result.found) return
+    // In-area first (hot before cold inside it), then the nearby project despite its heat 3.
+    expect(ids(result.matches)).toEqual(['in-area-warm', 'in-area-cold', 'nearby-hot'])
+    expect(result.matches.map((m) => m.locationMatch)).toEqual(['in_area', 'in_area', 'nearby'])
+  })
+
+  it('(iii) heat never admits a project a gate removed', async () => {
+    mockProjectsGet.mockResolvedValue(
+      makeAdHocSnap([
+        { id: 'ok-cold', doc: doc('Cheras Cold', 'Cheras, Kuala Lumpur') },
+        { id: 'hot-over-budget', doc: doc('Cheras Pricey', 'Cheras, Kuala Lumpur', { heat: 3, priceValue: 2_000_000 }) },
+        { id: 'hot-wrong-area', doc: doc('Kiara Hot', 'Mont Kiara, Kuala Lumpur', { heat: 3 }) },
+        {
+          id: 'hot-commercial',
+          doc: doc('Cheras Office Tower', 'Cheras, Kuala Lumpur', { heat: 3, propertyType: 'commercial' }),
+        },
+      ]),
+    )
+    const { searchProjects } = await import('@/src/inventory/search')
+    const result = await searchProjects(
+      criteria({ priceMax: 800_000, locationPref: 'Cheras', nationality: 'foreign', bumiputera: false }),
+    )
+    expect(result.found).toBe(true)
+    if (!result.found) return
+    expect(ids(result.matches)).toEqual(['ok-cold'])
+    // Status and bumi / foreign eligibility are Stage-A Firestore equality filters, so a hidden
+    // or ineligible project never reaches the in-memory heat sort at all.
+    expect(mockWhereFn).toHaveBeenCalledWith('status', '==', 'active')
+    expect(mockWhereFn).toHaveBeenCalledWith('foreignEligible', '==', true)
+    expect(mockWhereFn).toHaveBeenCalledWith('bumiQuota', '==', false)
+  })
+
+  it('(iv) equal heat keeps the existing score order, and the segment order inside a tier', async () => {
+    mockProjectsGet.mockResolvedValue(
+      makeAdHocSnap([
+        { id: 'low', doc: doc('Low', 'Cheras', { heat: 2, embedding: vec(0.5) }) },
+        { id: 'high', doc: doc('High', 'Cheras', { heat: 2, embedding: vec(0.9) }) },
+        { id: 'mid', doc: doc('Mid', 'Cheras', { heat: 2, embedding: vec(0.7) }) },
+      ]),
+    )
+    const { searchProjects } = await import('@/src/inventory/search')
+    const result = await searchProjects(criteria())
+    expect(result.found).toBe(true)
+    if (!result.found) return
+    expect(ids(result.matches)).toEqual(['high', 'mid', 'low'])
+
+    // Same tier, investment segment: vpStatus first. Heat equal -> that order survives;
+    // a higher heat still goes ahead of it.
+    mockEmbedText.mockImplementation(async () => NEUTRAL_VECTOR)
+    const same = Array.from({ length: 1024 }, () => 1.0 / Math.sqrt(1024))
+    mockProjectsGet.mockResolvedValue(
+      makeAdHocSnap([
+        { id: 'no-vp', doc: doc('No VP', 'Cheras', { heat: 1, vpStatus: false, embedding: same }) },
+        { id: 'vp', doc: doc('VP', 'Cheras', { heat: 1, vpStatus: true, embedding: same }) },
+        { id: 'hot-no-vp', doc: doc('Hot No VP', 'Cheras', { heat: 2, vpStatus: false, embedding: same }) },
+      ]),
+    )
+    const seg = await searchProjects(criteria({ segment: 'investment' }))
+    expect(seg.found).toBe(true)
+    if (!seg.found) return
+    expect(ids(seg.matches)).toEqual(['hot-no-vp', 'vp', 'no-vp'])
+  })
+
+  it('(v) heatOf: absent / NaN / negative / non-numeric heat is 0; a count is floored', async () => {
+    const { heatOf } = await import('@/src/inventory/search')
+    expect(heatOf({})).toBe(0)
+    expect(heatOf({ heat: undefined })).toBe(0)
+    expect(heatOf({ heat: Number.NaN })).toBe(0)
+    expect(heatOf({ heat: -1 })).toBe(0)
+    expect(heatOf({ heat: Number.POSITIVE_INFINITY })).toBe(0)
+    expect(heatOf({ heat: '3' })).toBe(0)
+    expect(heatOf({ heat: null })).toBe(0)
+    expect(heatOf({ heat: 0 })).toBe(0)
+    expect(heatOf({ heat: 1 })).toBe(1)
+    expect(heatOf({ heat: 3 })).toBe(3)
+    expect(heatOf({ heat: 2.9 })).toBe(2)
+  })
+
+  it('(v) a doc with a malformed heat ranks as 0 and never throws', async () => {
+    mockProjectsGet.mockResolvedValue(
+      makeAdHocSnap([
+        { id: 'nan', doc: doc('Nan', 'Cheras', { heat: Number.NaN, embedding: vec(0.9) }) },
+        { id: 'string', doc: doc('Str', 'Cheras', { heat: '3', embedding: vec(0.8) }) },
+        { id: 'negative', doc: doc('Neg', 'Cheras', { heat: -2, embedding: vec(0.7) }) },
+        { id: 'one', doc: doc('One', 'Cheras', { heat: 1, embedding: vec(0.3) }) },
+      ]),
+    )
+    const { searchProjects } = await import('@/src/inventory/search')
+    const result = await searchProjects(criteria())
+    expect(result.found).toBe(true)
+    if (!result.found) return
+    expect(ids(result.matches)).toEqual(['one', 'nan', 'string', 'negative'])
+  })
+
+  it('(vi) "other areas" alternatives are heat-first; over_budget alternatives stay cheapest-first', async () => {
+    // Other areas: nothing in Cheras, so Kiara / Setapak projects are offered.
+    mockProjectsGet.mockResolvedValue(
+      makeAdHocSnap([
+        { id: 'cold-best', doc: doc('Kiara Cold', 'Mont Kiara, Kuala Lumpur', { embedding: vec(0.9) }) },
+        { id: 'hot-weaker', doc: doc('Setapak Hot', 'Setapak, Kuala Lumpur', { heat: 3, embedding: vec(0.4) }) },
+        { id: 'warm', doc: doc('Kepong Warm', 'Kepong, Kuala Lumpur', { heat: 1, embedding: vec(0.6) }) },
+      ]),
+    )
+    const { searchProjects } = await import('@/src/inventory/search')
+    const others = await searchProjects(criteria({ locationPref: 'Cheras', priceMax: 1_500_000 }))
+    expect(others.found).toBe(false)
+    if (others.found || others.reason !== 'no_match') return
+    expect(others.gate).toBe('location')
+    expect(ids(others.alternatives ?? [])).toEqual(['hot-weaker', 'warm', 'cold-best'])
+    expect(others.alternatives?.every((m) => m.alternative?.kind === 'other_area')).toBe(true)
+
+    // Over budget: the cheaper project leads even though the dearer one is hotter.
+    mockProjectsGet.mockResolvedValue(
+      makeAdHocSnap([
+        { id: 'dear-hot', doc: doc('Bangsar Dear', 'Bangsar, Kuala Lumpur', { heat: 3, priceValue: 1_900_000 }) },
+        { id: 'cheap-cold', doc: doc('Bangsar Cheap', 'Bangsar, Kuala Lumpur', { priceValue: 1_600_000 }) },
+      ]),
+    )
+    const over = await searchProjects(criteria({ locationPref: 'Bangsar', priceMax: 1_500_000 }))
+    expect(over.found).toBe(false)
+    if (over.found || over.reason !== 'no_match') return
+    expect(over.gate).toBe('price')
+    expect(ids(over.alternatives ?? [])).toEqual(['cheap-cold', 'dear-hot'])
+    expect(over.alternatives?.every((m) => m.alternative?.kind === 'over_budget')).toBe(true)
+  })
+
+  it('queryInventory lists hotter projects first and keeps the filter order for equal heat', async () => {
+    mockProjectsGet.mockResolvedValue(
+      makeAdHocSnap([
+        { id: 'a-cold', doc: doc('A', 'Cheras') },
+        { id: 'b-hot', doc: doc('B', 'Cheras', { heat: 3 }) },
+        { id: 'c-cold', doc: doc('C', 'Cheras') },
+        { id: 'd-warm', doc: doc('D', 'Cheras', { heat: 1 }) },
+      ]),
+    )
+    const { queryInventory } = await import('@/src/inventory/search')
+    const rows = await queryInventory({})
+    expect(rows.map((r) => r.projectId)).toEqual(['b-hot', 'd-warm', 'a-cold', 'c-cold'])
+  })
+})

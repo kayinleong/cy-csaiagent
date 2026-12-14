@@ -543,8 +543,13 @@ export function toInventoryRows(
 ): InventoryRow[] {
   return rows.map((row) => {
     // Destructured out by name, so the vector cannot survive a future field addition.
-    const { embedding: _embedding, description, ...rest } = row
+    // quick-kayinleong-112: the Skool sync fields are ranking bookkeeping, not facts for the
+    // model. 🔥 is an invisible ranking signal (queryInventory already returns hottest first).
+    const { embedding: _embedding, description, heat: _heat, skoolId: _skoolId, skoolSection: _skoolSection, ...rest } = row
     void _embedding
+    void _heat
+    void _skoolId
+    void _skoolSection
     const text = typeof description === 'string' ? description : ''
     return {
       ...rest,
