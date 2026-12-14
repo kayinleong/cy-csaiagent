@@ -148,6 +148,16 @@ describe('quick-kayinleong-112 sync planner', () => {
     expect(dupId.problems.join('\n')).toMatch(/already exists/)
   })
 
+  it('a re-run after apply is a no-op: the created doc is matched, not created again', () => {
+    const cfg = config({ creates: [{ docId: 'new1', name: 'Serene', source: 'skool', skoolTitle: 'Serene', fields: {} }] })
+    const created = live('new1', 'Serene', { description: 'the write-up', heat: 2, skoolId: 's9', skoolSection: 'Project List: Centre of KL' })
+    const plan = planSync(input({ live: [created], skool: [sk('s9', 'Serene', 2, { bodyText: 'the write-up' })], sheetInventoryNames: ['Serene'], config: cfg }))
+    expect(plan.problems).toEqual([])
+    expect(plan.creates).toEqual([])
+    expect(plan.patches).toEqual([])
+    expect(plan.notes.join(' ')).toMatch(/already created/)
+  })
+
   it('creates: a sheet record keeps its sheet fields; Skool adds the write-up and heat; a missing field is refused', () => {
     const sheetRecord = {
       tenantId: 'd2', name: 'Beverly', status: 'active', tenure: 'Freehold', locationText: 'TRX', bedrooms: 1, priceValue: 1712270,

@@ -266,6 +266,12 @@ export function planSync(input: PlanInput): SyncPlan {
 
   // ── creates ──
   for (const c of config.creates) {
+    // Idempotent re-run: the pinned doc already exists under this name, so it was created by an
+    // earlier apply. It is a live project now and goes through the update path below.
+    if (liveById.get(c.docId)?.name === c.name) {
+      notes.push(`${c.name} (${c.docId}): already created`)
+      continue
+    }
     if (liveById.has(c.docId)) problems.push(`create ${c.name}: document ${c.docId} already exists`)
     if (liveByKey.has(nameKey(c.name))) problems.push(`create ${c.name}: a live project already has this name`)
     const s = c.skoolTitle ? skool.find((p) => p.titleClean === c.skoolTitle) : undefined
