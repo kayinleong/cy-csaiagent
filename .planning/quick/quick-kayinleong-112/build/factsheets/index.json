@@ -1,0 +1,673 @@
+{
+  "meta": {
+    "schema": "factsheets/1",
+    "source_label": "the client project info sheet of 14 December 2026",
+    "workbook_sha256": "a2737226b05ac74ab92f28d8187a3d59278d8cda4529e6a5e6c3b5d2eeaf2414"
+  },
+  "sheets": [
+    {
+      "file": "factsheets/damansara-city-residency-dc-residensi-UI9V4i.md",
+      "docId": "UI9V4ibcLUMuYQkd5lQK",
+      "inventoryName": "Damansara City Residency (DC Residensi)",
+      "title": "Damansara City Residency (DC Residensi) — D2 project facts (client sheet)",
+      "category": "Damansara City Residency (DC Residensi)",
+      "sha256": "0aa9718a4d623cbaf16c3d829d3470c39e9bdca5f68ffed15b5abc6125139403"
+    },
+    {
+      "file": "factsheets/pdh-imperial-residences-ra-WsCKdw.md",
+      "docId": "WsCKdwpNCvFwHy5cHTH6",
+      "inventoryName": "PDH: Imperial Residences RA",
+      "title": "PDH: Imperial Residences RA — D2 project facts (client sheet)",
+      "category": "PDH: Imperial Residences RA",
+      "sha256": "1a791c05bac690d166cd8a6887dc57136f85c9add2419008d752494435aa7139"
+    },
+    {
+      "file": "factsheets/bangsar-hill-park-NCrw4B.md",
+      "docId": "NCrw4BbrKLOTyWhb4M5O",
+      "inventoryName": "Bangsar Hill Park",
+      "title": "Bangsar Hill Park — D2 project facts (client sheet)",
+      "category": "Bangsar Hill Park",
+      "sha256": "43416ecfdac8898ca2d9cbff78f2ff3de92b7fcf121c096e2ee09e2d94bf1013"
+    },
+    {
+      "file": "factsheets/viia-residences-vrCj5Q.md",
+      "docId": "vrCj5QcxVPPXoH0wojLb",
+      "inventoryName": "ViiA Residences",
+      "title": "ViiA Residences — D2 project facts (client sheet)",
+      "category": "ViiA Residences",
+      "sha256": "049ada2a67e33403c24563230a8b5e5e9f12894a8637e4e1f33f2a6f247bf8b3"
+    },
+    {
+      "file": "factsheets/enlace-suites-pantai-sentral-park-322ca0.md",
+      "docId": "322ca02408V4reUtNJj5",
+      "inventoryName": "Enlace Suites @ Pantai Sentral Park",
+      "title": "Enlace Suites @ Pantai Sentral Park — D2 project facts (client sheet)",
+      "category": "Enlace Suites @ Pantai Sentral Park",
+      "sha256": "d415ab58c1ceb809f60c68075aa628f43b9fd2acf0d5d94aa9a7c2c268e2445f"
+    },
+    {
+      "file": "factsheets/the-lantern-bangsar-jjz7hg.md",
+      "docId": "jjz7hgG3QG0mY3moUj1V",
+      "inventoryName": "The Lantern Bangsar",
+      "title": "The Lantern Bangsar — D2 project facts (client sheet)",
+      "category": "The Lantern Bangsar",
+      "sha256": "c99ea0fce52671a41d92828eb6ecfd74339478573c0f8c5ffbac83d041dd91f4"
+    },
+    {
+      "file": "factsheets/one-eleven-menerung-bangsar-LS3WGS.md",
+      "docId": "LS3WGSiybvG85aMdGoVT",
+      "inventoryName": "One Eleven Menerung @ Bangsar",
+      "title": "One Eleven Menerung @ Bangsar — D2 project facts (client sheet)",
+      "category": "One Eleven Menerung @ Bangsar",
+      "sha256": "32b5c9b5792557f10e5a81459b40071e3bfe30669fbe887d6a9837dbcfe3e0d9"
+    },
+    {
+      "file": "factsheets/pavilion-damansara-heights-hAAy2k.md",
+      "docId": "hAAy2kb4t5Aigzmv7MPO",
+      "inventoryName": "Pavilion Damansara Heights",
+      "title": "Pavilion Damansara Heights — D2 project facts (client sheet)",
+      "category": "Pavilion Damansara Heights",
+      "sha256": "2c95202e857f2d74fdac190a40bed8f11e5a97010ce590d91b2d6d0bfd556f9b"
+    },
+    {
+      "file": "factsheets/pavilion-damansara-heights-royal-suites-rc-ggTnQ5.md",
+      "docId": "ggTnQ5DGqxlNBpYZwvhj",
+      "inventoryName": "Pavilion Damansara Heights: Royal Suites(RC)",
+      "title": "Pavilion Damansara Heights: Royal Suites(RC) — D2 project facts (client sheet)",
+      "category": "Pavilion Damansara Heights: Royal Suites(RC)",
+      "sha256": "63568c84853535f8abd419d79d79432ce2ae89de286e9381ea23001905306ffd"
+    },
+    {
+      "file": "factsheets/pinnacle-bangsar-residence-oPwVkD.md",
+      "docId": "oPwVkDEEesqTZwhsiE9U",
+      "inventoryName": "Pinnacle Bangsar Residence",
+      "title": "Pinnacle Bangsar Residence — D2 project facts (client sheet)",
+      "category": "Pinnacle Bangsar Residence",
+      "sha256": "0c048ba833a0a9c94e161c36f78e87a3d9abe6e31f8b7c043ac06232d1ff02f5"
+    },
+    {
+      "file": "factsheets/parkside-residences-bWOuyI.md",
+      "docId": "bWOuyI6cNAna1nweLHkC",
+      "inventoryName": "Parkside Residences",
+      "title": "Parkside Residences — D2 project facts (client sheet)",
+      "category": "Parkside Residences",
+      "sha256": "caa2a3a7f46bd563f2bed69315cb690856fae140095ca6855820a706e2d716b0"
+    },
+    {
+      "file": "factsheets/rhombus-eGsxri.md",
+      "docId": "eGsxriHHrJTsyX9nCHNc",
+      "inventoryName": "Rhombus",
+      "title": "Rhombus — D2 project facts (client sheet)",
+      "category": "Rhombus",
+      "sha256": "77a299d89eb74827e41110d2cf5f4a4047ce19ae18915b37d7e5f1847c9b4ec6"
+    },
+    {
+      "file": "factsheets/riana-trees-residences-DxbnSB.md",
+      "docId": "DxbnSBKiLX5934ds64PR",
+      "inventoryName": "Riana Trees Residences",
+      "title": "Riana Trees Residences — D2 project facts (client sheet)",
+      "category": "Riana Trees Residences",
+      "sha256": "9c913064d9a185b56249fe79c714702eda9b02567d7efb45cd0ec8478f5e15c4"
+    },
+    {
+      "file": "factsheets/residensi-38-bangsar-QiQthT.md",
+      "docId": "QiQthTM3nC4SqWnST1Q6",
+      "inventoryName": "Residensi 38 Bangsar",
+      "title": "Residensi 38 Bangsar — D2 project facts (client sheet)",
+      "category": "Residensi 38 Bangsar",
+      "sha256": "07215870399e8f37ca4e22fcafd04cb7b3344b67758c6b67124940b96af38419"
+    },
+    {
+      "file": "factsheets/lunar-seputeh-Xrm5Qt.md",
+      "docId": "Xrm5QtWcVldu3ZqTG3rG",
+      "inventoryName": "Lunar Seputeh",
+      "title": "Lunar Seputeh — D2 project facts (client sheet)",
+      "category": "Lunar Seputeh",
+      "sha256": "e6d0551fd64f9de888d4d791e216541db018e98570fccaa27529c4c23a8787d1"
+    },
+    {
+      "file": "factsheets/sentral-suites-kl-sentral-We6ILv.md",
+      "docId": "We6ILvoHELnvwivtZ0kh",
+      "inventoryName": "Sentral Suites @ KL Sentral",
+      "title": "Sentral Suites @ KL Sentral — D2 project facts (client sheet)",
+      "category": "Sentral Suites @ KL Sentral",
+      "sha256": "6979d8e8b733c794f42cb3bd9e6786971f597ddd07ba9cc2c0a6fb14b1f7958e"
+    },
+    {
+      "file": "factsheets/the-cedar-damansara-heights-tnWxI6.md",
+      "docId": "tnWxI6GSEzsMM7uXaZT6",
+      "inventoryName": "The Cedar Damansara Heights",
+      "title": "The Cedar Damansara Heights — D2 project facts (client sheet)",
+      "category": "The Cedar Damansara Heights",
+      "sha256": "312f9c37511d694855ab0a1150058cb6b0f8026737cbddf9b9ba8a5eb021e497"
+    },
+    {
+      "file": "factsheets/tria-seputeh-jteTdb.md",
+      "docId": "jteTdbwfGjCtZiwAJDa5",
+      "inventoryName": "Tria Seputeh",
+      "title": "Tria Seputeh — D2 project facts (client sheet)",
+      "category": "Tria Seputeh",
+      "sha256": "a79e2fd324607aea4794f3160ed8f7241a46553805285bd890835d856d8110ff"
+    },
+    {
+      "file": "factsheets/d-brightton-titiwangsa-y28FP6.md",
+      "docId": "y28FP6lqDrEuGEbz9u3u",
+      "inventoryName": "d'Brightton titiwangsa",
+      "title": "d'Brightton titiwangsa — D2 project facts (client sheet)",
+      "category": "d'Brightton titiwangsa",
+      "sha256": "1c495e6a62827393d82858ce405ada1dbb6be02b4a3491753827e58af31aeb72"
+    },
+    {
+      "file": "factsheets/ijm-sierra-hijauan-ejqnuG.md",
+      "docId": "ejqnuGroAIARB2czRshR",
+      "inventoryName": "IJM Sierra Hijauan",
+      "title": "IJM Sierra Hijauan — D2 project facts (client sheet)",
+      "category": "IJM Sierra Hijauan",
+      "sha256": "9f6af60494d09dc2934065484519a48b2bfa64bf3d7cfbc134de19317167e7fe"
+    },
+    {
+      "file": "factsheets/puncak-wangsamas-phase-2-eZlYoY.md",
+      "docId": "eZlYoYQ0Y8Mhk48IwCw7",
+      "inventoryName": "Puncak Wangsamas Phase 2",
+      "title": "Puncak Wangsamas Phase 2 — D2 project facts (client sheet)",
+      "category": "Puncak Wangsamas Phase 2",
+      "sha256": "a647be9771dcc7323cc8680892fefe72e1b013960f1e782013be115f7015f30a"
+    },
+    {
+      "file": "factsheets/the-reya-sfIZzz.md",
+      "docId": "sfIZzzQIiZUnKGG6ZfCa",
+      "inventoryName": "The Reya",
+      "title": "The Reya — D2 project facts (client sheet)",
+      "category": "The Reya",
+      "sha256": "cb248a3762050e2773cef0e67ab92b92c4ec3077bf200e3feb5a59b72c1d4f4c"
+    },
+    {
+      "file": "factsheets/padang-residences-hVUWwB.md",
+      "docId": "hVUWwBE2CRaMWYOuwWyp",
+      "inventoryName": "Padang Residences",
+      "title": "Padang Residences — D2 project facts (client sheet)",
+      "category": "Padang Residences",
+      "sha256": "ef69cc72d63ac2d7f1f88ed93c8b142d12a6c2ee34952b397589ce10a3bc1bb5"
+    },
+    {
+      "file": "factsheets/tangen-residences-QZL9Wp.md",
+      "docId": "QZL9WpMOxZ07JHxSl54P",
+      "inventoryName": "Tangen Residences",
+      "title": "Tangen Residences — D2 project facts (client sheet)",
+      "category": "Tangen Residences",
+      "sha256": "0608a61d4d84be47462e790f097464c76d0e104b31178f0bcd5c00758cce0216"
+    },
+    {
+      "file": "factsheets/miranda-hill-north-kiara-by-brdb-02F5tL.md",
+      "docId": "02F5tLppdnsZhpipbowa",
+      "inventoryName": "Miranda Hill @ north kiara by BRDB",
+      "title": "Miranda Hill @ north kiara by BRDB — D2 project facts (client sheet)",
+      "category": "Miranda Hill @ north kiara by BRDB",
+      "sha256": "a83dc938cba98ea719e460441ee56954a1c154284a5ff9a523951e62c5104cc9"
+    },
+    {
+      "file": "factsheets/alstonia-hilltop-homes-ZAtRBL.md",
+      "docId": "ZAtRBLvFIfa04tuOnDcr",
+      "inventoryName": "Alstonia Hilltop Homes",
+      "title": "Alstonia Hilltop Homes — D2 project facts (client sheet)",
+      "category": "Alstonia Hilltop Homes",
+      "sha256": "97f0f1001c5667713352901145968841064e81acd8ec777ff246c5f96e8c5ec0"
+    },
+    {
+      "file": "factsheets/binastra-cochrane-lYok7R.md",
+      "docId": "lYok7RdyP2P2PUZCIpX2",
+      "inventoryName": "Binastra Cochrane",
+      "title": "Binastra Cochrane — D2 project facts (client sheet)",
+      "category": "Binastra Cochrane",
+      "sha256": "72c7baafb08f298e692f032da0ed65573fe72eef5267451f01c863b5042a6eef"
+    },
+    {
+      "file": "factsheets/eden-brdb-taman-duta-Y9e0jU.md",
+      "docId": "Y9e0jUxw51oDWzLg5vWR",
+      "inventoryName": "Eden BRDB, Taman Duta",
+      "title": "Eden BRDB, Taman Duta — D2 project facts (client sheet)",
+      "category": "Eden BRDB, Taman Duta",
+      "sha256": "f57777690e3490672aa3b8764abf23706ab71f0f2fecc51f3faa927f2501dbaf"
+    },
+    {
+      "file": "factsheets/majestic-kiara-reserve-ua17Qm.md",
+      "docId": "ua17QmBD8hAzIEEiSzlk",
+      "inventoryName": "Majestic @ Kiara Reserve",
+      "title": "Majestic @ Kiara Reserve — D2 project facts (client sheet)",
+      "category": "Majestic @ Kiara Reserve",
+      "sha256": "910394fa7d0c69b9c7db5b0064965dec546c2fc85944e1c66301dd606b36094c"
+    },
+    {
+      "file": "factsheets/st-regis-residences-kuala-lumpur-8UKNRs.md",
+      "docId": "8UKNRsEYVyFqZFp0wt5Q",
+      "inventoryName": "St. Regis Residences Kuala Lumpur",
+      "title": "St. Regis Residences Kuala Lumpur — D2 project facts (client sheet)",
+      "category": "St. Regis Residences Kuala Lumpur",
+      "sha256": "e78d1d5dd5d7c44618bb44990519e1db1bba3377ca79bd3c294ace28662f0391"
+    },
+    {
+      "file": "factsheets/aster-hill-sri-petaling-5GQD7W.md",
+      "docId": "5GQD7WaNNz6Dlzb13Ho1",
+      "inventoryName": "Aster Hill Sri Petaling",
+      "title": "Aster Hill Sri Petaling — D2 project facts (client sheet)",
+      "category": "Aster Hill Sri Petaling",
+      "sha256": "011ebf63a9ac04224e558779b44a1f2388ae410d4951328322bdb1007d5bb4af"
+    },
+    {
+      "file": "factsheets/kensho-taman-desa-GnoAYH.md",
+      "docId": "GnoAYH9KP5JL2e9hwaxl",
+      "inventoryName": "Kensho @ Taman Desa",
+      "title": "Kensho @ Taman Desa — D2 project facts (client sheet)",
+      "category": "Kensho @ Taman Desa",
+      "sha256": "5c74fc15d86145e3e2cf6e68afebedc3bc8e98d308298aa54f5a63cd0cddc443"
+    },
+    {
+      "file": "factsheets/aetas-taman-desa-vo8AyK.md",
+      "docId": "vo8AyKLc2F9xo0T51c9I",
+      "inventoryName": "Aetas Taman Desa",
+      "title": "Aetas Taman Desa — D2 project facts (client sheet)",
+      "category": "Aetas Taman Desa",
+      "sha256": "238e0505b734611d13ecc45db762aa97a45e03bd747a36b6307c74996058f143"
+    },
+    {
+      "file": "factsheets/southpoint-residences-igb-bOYv3J.md",
+      "docId": "bOYv3JimSfL6gYyPiWaS",
+      "inventoryName": "Southpoint Residences (IGB )",
+      "title": "Southpoint Residences (IGB ) — D2 project facts (client sheet)",
+      "category": "Southpoint Residences (IGB )",
+      "sha256": "85a3322bb5e3d1748fdf8d792e72369509fd2ebd3f61687ac99374cd94089fc2"
+    },
+    {
+      "file": "factsheets/park-green-at-pavilion-bukit-jalil-B5lsfX.md",
+      "docId": "B5lsfXAhC31EOj7Bh1f9",
+      "inventoryName": "Park Green at Pavilion Bukit Jalil",
+      "title": "Park Green at Pavilion Bukit Jalil — D2 project facts (client sheet)",
+      "category": "Park Green at Pavilion Bukit Jalil",
+      "sha256": "413d410cdac9244024cb04ef7988b0d1e73f96a9f6bc67abbdb0ab17da272388"
+    },
+    {
+      "file": "factsheets/oaka-residences-bukit-jalil-vTsTFU.md",
+      "docId": "vTsTFUTt5BYDltcvqEs2",
+      "inventoryName": "OAKA Residences, Bukit Jalil",
+      "title": "OAKA Residences, Bukit Jalil — D2 project facts (client sheet)",
+      "category": "OAKA Residences, Bukit Jalil",
+      "sha256": "d0c7d38d4ae828c01094aaa7c9aa1a16008c856a970aa9f4d056e6b988e2eaf8"
+    },
+    {
+      "file": "factsheets/senja-the-jewel-collection-fB42TF.md",
+      "docId": "fB42TF3RMB3MkgthiAB7",
+      "inventoryName": "Senja The Jewel Collection",
+      "title": "Senja The Jewel Collection — D2 project facts (client sheet)",
+      "category": "Senja The Jewel Collection",
+      "sha256": "1f70fa14cdc0293e5d5add63781312a0b3b6485fb9f4b8702f20a878c8dcdb0f"
+    },
+    {
+      "file": "factsheets/18-madge-uthant-lHfAYr.md",
+      "docId": "lHfAYryEGRDmv9ZV2r6w",
+      "inventoryName": "18 Madge Uthant",
+      "title": "18 Madge Uthant — D2 project facts (client sheet)",
+      "category": "18 Madge Uthant",
+      "sha256": "271617d95dec40aa41a0adc4547c8fac8790d3f8777f4543ff8e009fecfadf04"
+    },
+    {
+      "file": "factsheets/aria-luxury-residence-klcc-3mxxrO.md",
+      "docId": "3mxxrORFeZBV2RSUMu98",
+      "inventoryName": "Aria Luxury Residence @ KLCC",
+      "title": "Aria Luxury Residence @ KLCC — D2 project facts (client sheet)",
+      "category": "Aria Luxury Residence @ KLCC",
+      "sha256": "940ba244e16d1f61813c156186b29b374259260902cf5ece5f36d0ce3d4dcf7b"
+    },
+    {
+      "file": "factsheets/at6-residensi-ampang-tengah-nsls9G.md",
+      "docId": "nsls9Gq69qXQFzPia0MX",
+      "inventoryName": "AT6 Residensi @ Ampang Tengah",
+      "title": "AT6 Residensi @ Ampang Tengah — D2 project facts (client sheet)",
+      "category": "AT6 Residensi @ Ampang Tengah",
+      "sha256": "92016a216eb242495b9641f3651d4e9cc955c310997309f53edd0a6418aa06cb"
+    },
+    {
+      "file": "factsheets/clouthaus-klcc-oWzA0m.md",
+      "docId": "oWzA0mi4GKdPIsZ4ioYJ",
+      "inventoryName": "Clouthaus KLCC",
+      "title": "Clouthaus KLCC — D2 project facts (client sheet)",
+      "category": "Clouthaus KLCC",
+      "sha256": "5d67b3fd1ef18efc5ba07e24eb7b8f13ffc3e27f25698ead74e2945f1f425962"
+    },
+    {
+      "file": "factsheets/conlay-by-e-o-SXDhvw.md",
+      "docId": "SXDhvwmzeIxKlj4tQ7N7",
+      "inventoryName": "Conlay by E&O",
+      "title": "Conlay by E&O — D2 project facts (client sheet)",
+      "category": "Conlay by E&O",
+      "sha256": "b863e20fd10c37b31039820e2acd79ebc48270eee02422c55e4b022a3e47ae2e"
+    },
+    {
+      "file": "factsheets/core-residence-trx-CSNSOM.md",
+      "docId": "CSNSOM3sg4JsxS4Nfcxn",
+      "inventoryName": "Core Residence @ TRX",
+      "title": "Core Residence @ TRX — D2 project facts (client sheet)",
+      "category": "Core Residence @ TRX",
+      "sha256": "15858cfc5f09bf543fa2125919560cb1745b79847b531222cce2cad0a76c5837"
+    },
+    {
+      "file": "factsheets/dawn-klcc-2XuDf0.md",
+      "docId": "2XuDf0Kw7ebp92Z4CMaP",
+      "inventoryName": "Dawn KLCC",
+      "title": "Dawn KLCC — D2 project facts (client sheet)",
+      "category": "Dawn KLCC",
+      "sha256": "b1cb62276fe780ec30e544a920088f2a6f374e1660330c626426fcb0ee553e15"
+    },
+    {
+      "file": "factsheets/eaton-residences-by-sutera-klcc-A7h6tC.md",
+      "docId": "A7h6tCOPvghxPHW1l5JA",
+      "inventoryName": "Eaton Residences by Sutera @ KLCC",
+      "title": "Eaton Residences by Sutera @ KLCC — D2 project facts (client sheet)",
+      "category": "Eaton Residences by Sutera @ KLCC",
+      "sha256": "0006b464a65ca2823750faa4f49b658e739f9d30ec4a789f4f06edf16a59bfa0"
+    },
+    {
+      "file": "factsheets/platinum-face-suite-2-klcc-mkhvGp.md",
+      "docId": "mkhvGpzdLqmO1Y6o6M1F",
+      "inventoryName": "Platinum Face Suite 2 KLCC",
+      "title": "Platinum Face Suite 2 KLCC — D2 project facts (client sheet)",
+      "category": "Platinum Face Suite 2 KLCC",
+      "sha256": "b3bc15157a227de45b78ebe27a7108c7b62f8de7368cc5659f704f924a600be8"
+    },
+    {
+      "file": "factsheets/armani-hallson-jalan-ampang-VDyQvC.md",
+      "docId": "VDyQvCJ7iGd9xihKmj5v",
+      "inventoryName": "Armani Hallson @ Jalan Ampang",
+      "title": "Armani Hallson @ Jalan Ampang — D2 project facts (client sheet)",
+      "category": "Armani Hallson @ Jalan Ampang",
+      "sha256": "b2a6af1349f2105dbd6ca1edb2a2c89fb34d1af854e2de3077837416464b3411"
+    },
+    {
+      "file": "factsheets/orion-residence-un96QO.md",
+      "docId": "un96QODcMT41aS81jAje",
+      "inventoryName": "Orion Residence",
+      "title": "Orion Residence — D2 project facts (client sheet)",
+      "category": "Orion Residence",
+      "sha256": "23bad43f656c87d65eaae93c0ea08cf3099a01beecaaeb278658b019cde3f1a6"
+    },
+    {
+      "file": "factsheets/psq-pavilion-square-sMPvO8.md",
+      "docId": "sMPvO88kDSUNcJlujNK3",
+      "inventoryName": "PSQ Pavilion Square",
+      "title": "PSQ Pavilion Square — D2 project facts (client sheet)",
+      "category": "PSQ Pavilion Square",
+      "sha256": "c4a81b08bc8067adfe418d230d806452af834ee916cd7426c474d8aa262a1755"
+    },
+    {
+      "file": "factsheets/katana-2-residence-Tmo9Em.md",
+      "docId": "Tmo9EmmnZDS8lie97BzS",
+      "inventoryName": "Katana 2 Residence",
+      "title": "Katana 2 Residence — D2 project facts (client sheet)",
+      "category": "Katana 2 Residence",
+      "sha256": "2ca75f44b26cdd6b136368e21106e98b92ba395815d7f2a48786fc9cbb35f940"
+    },
+    {
+      "file": "factsheets/the-centrix-cPm26p.md",
+      "docId": "cPm26piH01BLSP7QLZkx",
+      "inventoryName": "The Centrix",
+      "title": "The Centrix — D2 project facts (client sheet)",
+      "category": "The Centrix",
+      "sha256": "dc2ca70734cb46bdf731bc0c71bd9b5115066bb6a0caac186ac223a94e8e186c"
+    },
+    {
+      "file": "factsheets/quill-residences-klcc-6Vl2Py.md",
+      "docId": "6Vl2Py196ogTG3seI28U",
+      "inventoryName": "Quill Residences KLCC",
+      "title": "Quill Residences KLCC — D2 project facts (client sheet)",
+      "category": "Quill Residences KLCC",
+      "sha256": "bb4cd42acc31fdfbbe677333f29b1ae52201a1a4e052c02fa77a36b2f8357bff"
+    },
+    {
+      "file": "factsheets/royal-lexis-kl-dGkfWD.md",
+      "docId": "dGkfWDGumOb0NDoazfZ3",
+      "inventoryName": "Royal Lexis KL",
+      "title": "Royal Lexis KL — D2 project facts (client sheet)",
+      "category": "Royal Lexis KL",
+      "sha256": "b20dbf7a8a8bf42b290eaf5d88126a5f775d04162909d3c9aa2e62fdd6a2142b"
+    },
+    {
+      "file": "factsheets/so-sofitel-residences-klcc-LFQ1wA.md",
+      "docId": "LFQ1wAO6pY3cjZRfBrFd",
+      "inventoryName": "SO Sofitel Residences KLCC",
+      "title": "SO Sofitel Residences KLCC — D2 project facts (client sheet)",
+      "category": "SO Sofitel Residences KLCC",
+      "sha256": "1d91f601206ba55e4478a07fe72dcaf0b223f172d5ac6c3d4d100bea41e8628c"
+    },
+    {
+      "file": "factsheets/le-nouvel-klcc-LNn2Yq.md",
+      "docId": "LNn2YqmcN0DChCS6W7Cf",
+      "inventoryName": "Le Nouvel KLCC",
+      "title": "Le Nouvel KLCC — D2 project facts (client sheet)",
+      "category": "Le Nouvel KLCC",
+      "sha256": "946af7a32c3c3561c6fe63cdf5d62de0496e683838de8074347c096b70b9c196"
+    },
+    {
+      "file": "factsheets/star-residences-klcc-Vy42PE.md",
+      "docId": "Vy42PE5qZxJzLIBe2fvW",
+      "inventoryName": "Star Residences KLCC",
+      "title": "Star Residences KLCC — D2 project facts (client sheet)",
+      "category": "Star Residences KLCC",
+      "sha256": "c13cddc42e246d776b74178d65b325e57c805fb9aa8a2dd88cd39c412770715c"
+    },
+    {
+      "file": "factsheets/jewel-by-oxley-klcc-8hQluB.md",
+      "docId": "8hQluB9sj4dNRiEpF6tF",
+      "inventoryName": "Jewel by Oxley KLCC",
+      "title": "Jewel by Oxley KLCC — D2 project facts (client sheet)",
+      "category": "Jewel by Oxley KLCC",
+      "sha256": "394fcc63ee1dc25bf0695f823665f4839006763643297721b3bb991820d75fbb"
+    },
+    {
+      "file": "factsheets/golden-crown-residence-VvxOkd.md",
+      "docId": "VvxOkdBbwLdPU2nJwuHJ",
+      "inventoryName": "Golden Crown Residence",
+      "title": "Golden Crown Residence — D2 project facts (client sheet)",
+      "category": "Golden Crown Residence",
+      "sha256": "4b8858f26c23309ea46a133b885558cf7f423103e5b59ee1edab5843dc3ced87"
+    },
+    {
+      "file": "factsheets/swnk-houze-bbcc-bukit-bintang-city-centre-LOFXx9.md",
+      "docId": "LOFXx95YiYK0Buf0s0Lh",
+      "inventoryName": "SWNK Houze @ BBCC (Bukit Bintang City Centre)",
+      "title": "SWNK Houze @ BBCC (Bukit Bintang City Centre) — D2 project facts (client sheet)",
+      "category": "SWNK Houze @ BBCC (Bukit Bintang City Centre)",
+      "sha256": "85bf6c71672fb25749ac006867a49fd0170e1d2f365563fae3ffb8b496cfa26b"
+    },
+    {
+      "file": "factsheets/times-square-2-residences-kuala-lumpur-Ohnp2l.md",
+      "docId": "Ohnp2lpwtHES0OL0qu5E",
+      "inventoryName": "Times Square 2 Residences Kuala Lumpur",
+      "title": "Times Square 2 Residences Kuala Lumpur — D2 project facts (client sheet)",
+      "category": "Times Square 2 Residences Kuala Lumpur",
+      "sha256": "f92a1bae6950f28c5b528e180abb27070d4b491a2797ace3660f06f6eff142c3"
+    },
+    {
+      "file": "factsheets/the-manor-klcc-incefT.md",
+      "docId": "incefTUSycrB4BWTssgn",
+      "inventoryName": "The Manor KLCC",
+      "title": "The Manor KLCC — D2 project facts (client sheet)",
+      "category": "The Manor KLCC",
+      "sha256": "26b007dd808c2fd8d7f044b8fbfef12e12e93b0300f2f1d68baf3af4f7901dd7"
+    },
+    {
+      "file": "factsheets/trx-residences-DFZ9QG.md",
+      "docId": "DFZ9QGqJWkwcAfktHGBK",
+      "inventoryName": "TRX Residences",
+      "title": "TRX Residences — D2 project facts (client sheet)",
+      "category": "TRX Residences",
+      "sha256": "99ad01f4690f23391bd23c6517acf9ed6b1604c1c7d2d3807cdf236fce85ebde"
+    },
+    {
+      "file": "factsheets/the-oval-kuala-lumpur-GVRKC9.md",
+      "docId": "GVRKC920qO8x7jNeemif",
+      "inventoryName": "The Oval Kuala Lumpur",
+      "title": "The Oval Kuala Lumpur — D2 project facts (client sheet)",
+      "category": "The Oval Kuala Lumpur",
+      "sha256": "06fc2eff3b86317341653718bfa29cd5570548e786f56ee338ba7e7153741286"
+    },
+    {
+      "file": "factsheets/the-ritz-carlton-residences-gBKQrp.md",
+      "docId": "gBKQrpT6Gl5MVVateO4O",
+      "inventoryName": "The Ritz- Carlton Residences",
+      "title": "The Ritz- Carlton Residences — D2 project facts (client sheet)",
+      "category": "The Ritz- Carlton Residences",
+      "sha256": "1aef09ad0e497a75adb3fd91b37d4b189fa406ecbfd1d15ee0b1cdcb3173440e"
+    },
+    {
+      "file": "factsheets/the-stride-office-bbcc-8vxV90.md",
+      "docId": "8vxV90uXgjCKUvmJKQT7",
+      "inventoryName": "The Stride Office @ BBCC",
+      "title": "The Stride Office @ BBCC — D2 project facts (client sheet)",
+      "category": "The Stride Office @ BBCC",
+      "sha256": "cf38cb11d44733a6b9de15e5b91150b07277e414ad1b33f16dcf1e858ad7a79f"
+    },
+    {
+      "file": "factsheets/rimbun-saujana-residency-gxA6UX.md",
+      "docId": "gxA6UXHk7dRuQToxKwP4",
+      "inventoryName": "Rimbun Saujana Residency",
+      "title": "Rimbun Saujana Residency — D2 project facts (client sheet)",
+      "category": "Rimbun Saujana Residency",
+      "sha256": "86163eeddb6ec33725ef411377b72a4d2ab7e17ad22857bfaa90b1ea6bc28f13"
+    },
+    {
+      "file": "factsheets/luminar-residence-subang-by-brdb-D1YbEP.md",
+      "docId": "D1YbEPT7QI5kLZvfrnPW",
+      "inventoryName": "Luminar Residence Subang by BRDB",
+      "title": "Luminar Residence Subang by BRDB — D2 project facts (client sheet)",
+      "category": "Luminar Residence Subang by BRDB",
+      "sha256": "024323d8636d2e9c254c2d91e90f8e581fe6d9df3aae3c356bcedfc19e492cab"
+    },
+    {
+      "file": "factsheets/accent-pj-Tg0VA1.md",
+      "docId": "Tg0VA12fHdK8vdZXPv6s",
+      "inventoryName": "Accent PJ",
+      "title": "Accent PJ — D2 project facts (client sheet)",
+      "category": "Accent PJ",
+      "sha256": "84db0a6c21088aeab6e4cf20e81adfe30e524a39fba3ac33e2a64191673c1944"
+    },
+    {
+      "file": "factsheets/26-araville-pj-ujblMk.md",
+      "docId": "ujblMkAxtdMg5tIRLP4w",
+      "inventoryName": "26 Araville PJ",
+      "title": "26 Araville PJ — D2 project facts (client sheet)",
+      "category": "26 Araville PJ",
+      "sha256": "380e1a0d262a43c01d0aa1ad98cc10208f1cce9469383eb3d1392ba5d7ae014e"
+    },
+    {
+      "file": "factsheets/the-atera-pj-by-paramount-property-4g4sxy.md",
+      "docId": "4g4sxyf8GAVWkmXhOca9",
+      "inventoryName": "The Atera, PJ by Paramount Property",
+      "title": "The Atera, PJ by Paramount Property — D2 project facts (client sheet)",
+      "category": "The Atera, PJ by Paramount Property",
+      "sha256": "b037f789354f35e48512ac0c49fc3d10acd676d4bbe379bffe1e3dcb722eff67"
+    },
+    {
+      "file": "factsheets/anyara-hills-ypsQ16.md",
+      "docId": "ypsQ16qbU1J6OvRjOUj1",
+      "inventoryName": "Anyara Hills",
+      "title": "Anyara Hills — D2 project facts (client sheet)",
+      "category": "Anyara Hills",
+      "sha256": "c13a394dc9e229f28ebbcafbad2b70569fd0786a32735e25aa55ff663af3ad8f"
+    },
+    {
+      "file": "factsheets/yanu-hills-bon-estates-2KRPpm.md",
+      "docId": "2KRPpmMy4CoTiajiVRDY",
+      "inventoryName": "Yanu Hills @ Bon Estates",
+      "title": "Yanu Hills @ Bon Estates — D2 project facts (client sheet)",
+      "category": "Yanu Hills @ Bon Estates",
+      "sha256": "5ee215e97b3ff88b2b3d8eb076d54c1919bd7c2d8cfdecf83f5568f3d075f9d5"
+    },
+    {
+      "file": "factsheets/rafflesia-hill-2-3-4-t384yi.md",
+      "docId": "t384yiOBBy3lwLl3m28w",
+      "inventoryName": "Rafflesia @ Hill 2, 3 & 4",
+      "title": "Rafflesia @ Hill 2, 3 & 4 — D2 project facts (client sheet)",
+      "category": "Rafflesia @ Hill 2, 3 & 4",
+      "sha256": "f4028d638401f6b9d124e2e615e5f68b628292b81f17e08cec76aa9f1a846fa0"
+    },
+    {
+      "file": "factsheets/daya-residence-uIYSO5.md",
+      "docId": "uIYSO5uCU40WD5kKEMi1",
+      "inventoryName": "DAYA Residence",
+      "title": "DAYA Residence — D2 project facts (client sheet)",
+      "category": "DAYA Residence",
+      "sha256": "c4e9a78ae4e5ead91bbbd032f7938a06ddf6c170d788f1dc606f3a1c832c9660"
+    },
+    {
+      "file": "factsheets/vila-setara-happy-garden-FbLU7s.md",
+      "docId": "FbLU7sHDjDA00nBXMYBr",
+      "inventoryName": "Vila Setara Happy Garden",
+      "title": "Vila Setara Happy Garden — D2 project facts (client sheet)",
+      "category": "Vila Setara Happy Garden",
+      "sha256": "ca6a9308c6c275f6f4bcb5601a44a0d7385bf6006657edb4af0bcd88ba8aec3a"
+    },
+    {
+      "file": "factsheets/e-o-city-of-elmina-laman-embun-commercial-Dqv8Wf.md",
+      "docId": "Dqv8WfbY7tRC9plczVtZ",
+      "inventoryName": "E&O – City of Elmina (Laman Embun Commercial)",
+      "title": "E&O – City of Elmina (Laman Embun Commercial) — D2 project facts (client sheet)",
+      "category": "E&O – City of Elmina (Laman Embun Commercial)",
+      "sha256": "ee5160ca39bb6ce0d783ca5dda52a05e4f2fac5633d2f373c7fb5613c75af3d1"
+    },
+    {
+      "file": "factsheets/aspire-office-kl-ecocity-UyAt3r.md",
+      "docId": "UyAt3rBJpmkv1GXZg73E",
+      "inventoryName": "Aspire office @ KL ecocity",
+      "title": "Aspire office @ KL ecocity — D2 project facts (client sheet)",
+      "category": "Aspire office @ KL ecocity",
+      "sha256": "474fcbe80f8b6a6832d08f12557410419a0c45655ae462a73b80ecef76507142"
+    },
+    {
+      "file": "factsheets/the-met-corporate-tower-pSgeXC.md",
+      "docId": "pSgeXCmr9VEVl1ha6uvG",
+      "inventoryName": "The MET, Corporate Tower",
+      "title": "The MET, Corporate Tower — D2 project facts (client sheet)",
+      "category": "The MET, Corporate Tower",
+      "sha256": "608ce704666d9f1cb0070fa6ee38ca9c495b5615c56a2b1a65f66d64b973abbf"
+    },
+    {
+      "file": "factsheets/sierra-hijau-landed-at9ch3.md",
+      "docId": "at9ch36p3DlkFc0oydiE",
+      "inventoryName": "Sierra Hijau (Landed)",
+      "title": "Sierra Hijau (Landed) — D2 project facts (client sheet)",
+      "category": "Sierra Hijau (Landed)",
+      "sha256": "2e6c151fd198dcfbfe8933513d4b04359565b8429ab3463c3d767d72aaa819fd"
+    },
+    {
+      "file": "factsheets/melbourne-square-Dc3dIG.md",
+      "docId": "Dc3dIGjnTP3BcWCsJisl",
+      "inventoryName": "Melbourne Square",
+      "title": "Melbourne Square — D2 project facts (client sheet)",
+      "category": "Melbourne Square",
+      "sha256": "1e5eac0bbe25b8e9ccb3ea81429461b719a1a25aed67870865ea3f00721090e1"
+    },
+    {
+      "file": "factsheets/lagenda-tunku-villa-gemilang-k3e1jz.md",
+      "docId": "k3e1jzoxD0byzkzsAWYi",
+      "inventoryName": "Lagenda Tunku (Villa Gemilang)",
+      "title": "Lagenda Tunku (Villa Gemilang) — D2 project facts (client sheet)",
+      "category": "Lagenda Tunku (Villa Gemilang)",
+      "sha256": "6de9fa0a7be22793308e88b6ac9a4d844aa3481167b46666a6d7aaeff12bd50e"
+    },
+    {
+      "file": "factsheets/ashbourne-14k1U1.md",
+      "docId": "14k1U1AbW4O0RHKmPRzn",
+      "inventoryName": "Ashbourne",
+      "title": "Ashbourne — D2 project facts (client sheet)",
+      "category": "Ashbourne",
+      "sha256": "bd1e3e50d66c02d9c3e992e81a8ba2820411d61f9e20993526e2270af1c0f156"
+    },
+    {
+      "file": "factsheets/aetas-seputeh-0l9kNI.md",
+      "docId": "0l9kNIDgoi0ZKcM8Ighd",
+      "inventoryName": "Aetas Seputeh",
+      "title": "Aetas Seputeh — D2 project facts (client sheet)",
+      "category": "Aetas Seputeh",
+      "sha256": "f625f87c88b0be41054535813c4e20ffb84afb792df0885318e56af0ef9651e1"
+    }
+  ]
+}

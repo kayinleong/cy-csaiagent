@@ -1,0 +1,96 @@
+{
+  "claim": "quick-kayinleong-112",
+  "_sources": "Skool classroom d2andco/classroom/50b424ff scraped 2026-12-14 (9 'Project List' sections, 87 projects; the 'Archive Project' section holds 7) and the client sheet '_D2 Project Info.xlsx' (sha256 a2737226…2414, 86 projects on Raw Data). Field values below were read from the Skool write-ups by the Claude Code session (no production model call); evidence quotes are verbatim and carry no contact details.",
+  "skoolAliases": {
+    "PDH: Royal Suites(RC)": "Pavilion Damansara Heights: Royal Suites(RC)",
+    "Lagenda Tunku": "Lagenda Tunku (Villa Gemilang)"
+  },
+  "creates": [
+    {
+      "docId": "OpPrda5GecwQJ1OFqEPx",
+      "name": "Beverly TRX",
+      "source": "sheet+skool",
+      "skoolTitle": "Beverly TRX",
+      "fields": {},
+      "evidence": {
+        "record": "client sheet rows 249-258 (10 layouts, nett prices; gross held back as bare numbers)",
+        "description": "the Skool write-up, verbatim"
+      }
+    },
+    {
+      "docId": "YN37fDrKkmnnFvCCsJRm",
+      "name": "Divine KLCC",
+      "source": "sheet",
+      "fields": {},
+      "evidence": {
+        "record": "client sheet rows 260-268 (9 layouts, no prices); not on Skool, so no 🔥 (heat absent = 0)"
+      }
+    },
+    {
+      "docId": "VxjrynUmZJgAAtgpHeMe",
+      "name": "Serene Kwasa Damansara",
+      "source": "skool",
+      "skoolTitle": "Serene Kwasa Damansara",
+      "fields": {
+        "tenure": "Leasehold",
+        "locationText": "Within Kwasa Damansara, Petaling Jaya",
+        "bedrooms": 4,
+        "sizeMinSqft": 4798,
+        "sizeMaxSqft": 8667,
+        "priceValue": 0,
+        "priceProvenance": "unknown",
+        "vpStatus": false,
+        "vpDate": null,
+        "bumiQuota": false,
+        "foreignEligible": false
+      },
+      "evidence": {
+        "tenure": "Tenure: Leasehold",
+        "locationText": "Location: Within Kwasa Damansara, Petaling Jaya",
+        "bedrooms": "3-Storey Semi-D: … 4+1 / 5+1 bedrooms; 2-Storey Bungalow: … 6+1 bedrooms (smallest layout = 4)",
+        "sizes": "Built-up: 4,798 – 5,199 sqft (Semi-D); Built-up: 8,142 – 8,667 sqft (Bungalow)",
+        "priceValue": "no total price in the write-up (only booking fees RM50,000 / RM100,000), so 0 = unknown",
+        "vp": "Completion: 36 months from SPA (not completed)",
+        "bumiQuota/foreignEligible": "not mentioned; false, the importer's rule for an unmentioned flag",
+        "sheet": "the client sheet lists the name only (row 259, no cells)"
+      }
+    }
+  ],
+  "reactivate": [
+    {
+      "docId": "jfGktrDLSRQpHdS7oVOE",
+      "name": "Papyrus North Kiara",
+      "skoolTitle": "Papyrus North Kiara",
+      "fields": {
+        "locationText": "Jalan Dutamas Dahlia (3 streets from Publika Mall, near French International School)",
+        "tenure": "Freehold",
+        "bedrooms": 4,
+        "sizeMinSqft": 1141,
+        "sizeMaxSqft": 5523
+      },
+      "evidence": {
+        "locationText": "Location: Jalan Dutamas Dahlia (3 streets from Publika Mall, near French International School)",
+        "tenure": "Land Title: Freehold Residential",
+        "bedrooms": "Type A: 1,141 sqft — 4R + 3B (smallest layout = 4)",
+        "sizes": "Type A: 1,141 sqft … Type F (Duplex): 5,523 sqft",
+        "price": "the stored WhatsApp-sourced from price (RM760,000, stated) is kept; the Skool write-up states no total price"
+      }
+    }
+  ],
+  "retire": [
+    { "docId": "QOQWBk8ofys0pPSK4LcS", "name": "Property 1", "reason": "test record; in neither Skool nor the client sheet" },
+    { "docId": "IG8NuxupiR5ooEmnW73A", "name": "Aetas Damansara", "reason": "WhatsApp-import placeholder; in neither Skool nor the client sheet" },
+    { "docId": "VvE7zgXN71dllLsOV7Wz", "name": "Stonor 3", "reason": "WhatsApp-import placeholder; in neither Skool nor the client sheet" },
+    { "docId": "Xq0pRKvT24s0WRBRrZHk", "name": "Tribeca Bukit Bintang", "reason": "WhatsApp-import placeholder; in neither Skool nor the client sheet" }
+  ],
+  "keepHidden": [],
+  "archivedInSkool": [
+    "Skyline Embassy",
+    "Alfa Bangsar",
+    "Dedaun Mont Kiara",
+    "Lexis Hibiscus 2",
+    "Ashwood @ U-Thant",
+    "Imperial Lexis KL",
+    "The Peak Damansara Heights"
+  ]
+}

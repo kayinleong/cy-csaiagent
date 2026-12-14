@@ -110,3 +110,7 @@ next-env.d.ts
 /.planning/quick/quick-kayinleong-096/backups/
 /.planning/quick/quick-kayinleong-096/__pycache__/
 /.planning/quick/quick-kayinleong-096/*.xlsx
+
+# quick-kayinleong-112: sync backups hold the FULL project docs (minus the embedding), including
+# Skool write-ups with PIC contact details (D13). Never commit.
+/.planning/quick/quick-kayinleong-112/backups/

@@ -1,0 +1,25 @@
+{
+  "meta": {
+    "schema": "factsheets/1",
+    "source_label": "D2 project info sheet supplied by the client, 14 December 2026",
+    "workbook_sha256": "a2737226b05ac74ab92f28d8187a3d59278d8cda4529e6a5e6c3b5d2eeaf2414"
+  },
+  "sheets": [
+    {
+      "file": "factsheets/beverly-trx-OpPrda.md",
+      "docId": "OpPrda5GecwQJ1OFqEPx",
+      "inventoryName": "Beverly TRX",
+      "title": "Beverly TRX — D2 project facts (client sheet)",
+      "category": "Beverly TRX",
+      "sha256": "7b94bf494732022aeaa5c3dfaace61f8725e810d289d6ce0df37ba28c9ea83c4"
+    },
+    {
+      "file": "factsheets/divine-klcc-YN37fD.md",
+      "docId": "YN37fDrKkmnnFvCCsJRm",
+      "inventoryName": "Divine KLCC",
+      "title": "Divine KLCC — D2 project facts (client sheet)",
+      "category": "Divine KLCC",
+      "sha256": "0b7c326a2981912ca530f81e5be7d71199121bfea19892c6243b0443fd1ce4bb"
+    }
+  ]
+}

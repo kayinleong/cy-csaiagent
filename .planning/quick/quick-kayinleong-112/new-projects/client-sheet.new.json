@@ -1,0 +1,453 @@
+{
+  "meta": {
+    "schema": "client-sheet/1",
+    "source_label": "D2 project info sheet supplied by the client, 14 December 2026",
+    "import_date": "2026-12-14",
+    "workbook_sha256": "a2737226b05ac74ab92f28d8187a3d59278d8cda4529e6a5e6c3b5d2eeaf2414",
+    "mapping_sha256": "c152419afa02f35c28087e6403b9ccd1dc749916398988876f139f026fb9c722"
+  },
+  "projects": [
+    {
+      "docId": "OpPrda5GecwQJ1OFqEPx",
+      "inventoryName": "Beverly TRX",
+      "sheetName": "Beverly TRX",
+      "sheetRow": 249,
+      "unitMode": "merge",
+      "labelPrefix": "",
+      "units": [
+        {
+          "sheetRow": 249,
+          "label": "Type A",
+          "sizeSqft": 700,
+          "bedrooms": 1,
+          "nettMinRM": 1712270,
+          "nettMaxRM": 1712270,
+          "grossMinRM": null,
+          "grossMaxRM": null,
+          "psfRM": null,
+          "soldOut": false,
+          "raw": "Type A: 700 sf | 1room, 1+1bathrooms | Nett: RM1,712,270 | Gross not confirmed",
+          "held": [
+            "Gross"
+          ]
+        },
+        {
+          "sheetRow": 250,
+          "label": "Type A1",
+          "sizeSqft": 883,
+          "bedrooms": 1,
+          "nettMinRM": 2119960,
+          "nettMaxRM": 2119960,
+          "grossMinRM": null,
+          "grossMaxRM": null,
+          "psfRM": null,
+          "soldOut": false,
+          "raw": "Type A1: 883 sf | 1room, 2bathrooms — Duplex | Nett: RM2,119,960 | Gross not confirmed",
+          "held": [
+            "Gross"
+          ]
+        },
+        {
+          "sheetRow": 251,
+          "label": "Type B",
+          "sizeSqft": 893,
+          "bedrooms": 2,
+          "nettMinRM": 2263130,
+          "nettMaxRM": 2263130,
+          "grossMinRM": null,
+          "grossMaxRM": null,
+          "psfRM": null,
+          "soldOut": false,
+          "raw": "Type B: 893 sf | 2rooms, 2bathrooms | Nett: RM2,263,130 | Gross not confirmed",
+          "held": [
+            "Gross"
+          ]
+        },
+        {
+          "sheetRow": 252,
+          "label": "Type B1",
+          "sizeSqft": 1119,
+          "bedrooms": 2,
+          "nettMinRM": 2962740,
+          "nettMaxRM": 2962740,
+          "grossMinRM": null,
+          "grossMaxRM": null,
+          "psfRM": null,
+          "soldOut": false,
+          "raw": "Type B1: 1,119 sf | 2 rooms, 2 + 1 bathrooms | Nett: RM2,962,740 | Gross not confirmed",
+          "held": [
+            "Gross"
+          ]
+        },
+        {
+          "sheetRow": 253,
+          "label": "Type C",
+          "sizeSqft": 1496,
+          "bedrooms": 3,
+          "nettMinRM": 3759380,
+          "nettMaxRM": 3759380,
+          "grossMinRM": null,
+          "grossMaxRM": null,
+          "psfRM": null,
+          "soldOut": false,
+          "raw": "Type C: 1,496 sf | 3rooms, 3bathrooms | Nett: RM3,759,380 | Gross not confirmed",
+          "held": [
+            "Gross"
+          ]
+        },
+        {
+          "sheetRow": 254,
+          "label": "Type C1",
+          "sizeSqft": 1658,
+          "bedrooms": 3,
+          "nettMinRM": 4327920,
+          "nettMaxRM": 4327920,
+          "grossMinRM": null,
+          "grossMaxRM": null,
+          "psfRM": null,
+          "soldOut": false,
+          "raw": "Type C1: 1,658 sf | 3rooms, 3+1bathrooms | Nett: RM4,327,920 | Gross not confirmed",
+          "held": [
+            "Gross"
+          ]
+        },
+        {
+          "sheetRow": 255,
+          "label": "Type C2",
+          "sizeSqft": 1916,
+          "bedrooms": 3,
+          "nettMinRM": 4889480,
+          "nettMaxRM": 4889480,
+          "grossMinRM": null,
+          "grossMaxRM": null,
+          "psfRM": null,
+          "soldOut": false,
+          "raw": "Type C2: 1,916 sf | 3+1rooms, 3+1 bathrooms + 1 powder room | Nett: RM4,889,480 | Gross not confirmed",
+          "held": [
+            "Gross"
+          ]
+        },
+        {
+          "sheetRow": 256,
+          "label": "Type C3",
+          "sizeSqft": 1981,
+          "bedrooms": 3,
+          "nettMinRM": 5141210,
+          "nettMaxRM": 5141210,
+          "grossMinRM": null,
+          "grossMaxRM": null,
+          "psfRM": null,
+          "soldOut": false,
+          "raw": "Type C3: 1,981 sf | 3+1rooms+1 flexi, 3+1 bathrooms + 1 powder room | Nett: RM5,141,210 | Gross not confirmed",
+          "held": [
+            "Gross"
+          ]
+        },
+        {
+          "sheetRow": 257,
+          "label": "Type D",
+          "sizeSqft": 3358,
+          "bedrooms": 4,
+          "nettMinRM": 8428450,
+          "nettMaxRM": 8428450,
+          "grossMinRM": null,
+          "grossMaxRM": null,
+          "psfRM": null,
+          "soldOut": false,
+          "raw": "Type D: 3,358 sf | 4+1 rooms+1 flexi+1 utility, 4+1 bathrooms + 1 powder room — Private Lift Lobby | Nett: RM8,428,450 | Gross not confirmed",
+          "held": [
+            "Gross"
+          ]
+        },
+        {
+          "sheetRow": 258,
+          "label": "Type D1",
+          "sizeSqft": 3649,
+          "bedrooms": 4,
+          "nettMinRM": 9117870,
+          "nettMaxRM": 9117870,
+          "grossMinRM": null,
+          "grossMaxRM": null,
+          "psfRM": null,
+          "soldOut": false,
+          "raw": "Type D1: 3,649 sf | 4+1rooms+1F+1U, 4+1 bathrooms + 1 powder room with Private Lift Lobby | Nett: RM9,117,870 | Gross not confirmed",
+          "held": [
+            "Gross"
+          ]
+        }
+      ],
+      "tenure": "Freehold",
+      "completion": {
+        "kind": "future_or_expected",
+        "year": null
+      },
+      "area": "TRX, Kuala Lumpur (Jalan Maharajalela / Persiaran TRX, Postcode 55188)",
+      "facts": {
+        "area": "TRX, Kuala Lumpur (Jalan Maharajalela / Persiaran TRX, Postcode 55188)",
+        "developer": "Beverly 37 Sdn Bhd (Beverly Group + MYMLAND + Admantine Capital)",
+        "landTitle": "Serviced Residence",
+        "maintenanceFee": "~RM1.00 psf (inclusive of sinking fund, during developer period)",
+        "tenure": "Freehold",
+        "totalUnits": "315 units",
+        "floors": "53 storeys",
+        "completion": "66 months fr Jan 2027",
+        "topReasons": "1. TRX address, postcode 55188 — of TRX's 70 acres, only 30% may be residential. The rest is offices, hotels and retail.\n2. Walk-to-work tenant pool — Exchange 106 (2.5m sqft NLA), Huawei, Ant Financial, PwC, HSBC, Prudential and Affin\n3. Developer backing — Beverly Group with MYMLAND and Admantine Capital as co-investors in Beverly 37 Sdn Bhd; Total Built 7,755 units GDV RM3.5b.\n4. Freehold, 1.08 acres, 315 units, 53 storeys — only 6–10 units per floor, 5 common lifts plus a service lift.\n5. No short-term stay — under the DMC, stays below 6 months are not permitted, so the community stays residential and common areas are properly maintained.\n6. Bathtub and Terrace in every unit — including the 700 sqft Type A. That's the difference from neighbouring projects.\n7. Type D private lift lobby — 42 units at 3,358sf & 3,649 sqft, 3 car bays, lift opens to your own lobby.\n8. Wellness retreat, bookable as a private set — cold plunge, onsen, salt room, sauna and steam, massage rooms with no sharing with other residents.\n9. Entertain at home — 16-seat commercial-grade culinary studio for private chefs, party rooms, karaoke lounge, club terrace overlooking Menara 118.\n10. Smart, green living — concierge with parcel room, Stream automated waste, 6 EV bays, smart lock, face recognition, PM2.5 filtered fresh air, LEED-certified.",
+        "furnishing": "Partial furnished",
+        "carPark": "522 bays total (incl. 12 visitor bays) — 7-level podium + 2 basement levels"
+      },
+      "focusLists": [],
+      "factSheet": "factsheets/beverly-trx-OpPrda.md"
+    },
+    {
+      "docId": "YN37fDrKkmnnFvCCsJRm",
+      "inventoryName": "Divine KLCC",
+      "sheetName": "Divine KLCC",
+      "sheetRow": 260,
+      "unitMode": "merge",
+      "labelPrefix": "",
+      "units": [
+        {
+          "sheetRow": 260,
+          "label": "Type A1",
+          "sizeSqft": 540,
+          "bedrooms": 1,
+          "nettMinRM": null,
+          "nettMaxRM": null,
+          "grossMinRM": null,
+          "grossMaxRM": null,
+          "psfRM": null,
+          "soldOut": false,
+          "raw": "Type A1: 540sf | 1+1 Rooms",
+          "held": []
+        },
+        {
+          "sheetRow": 261,
+          "label": "Type B1",
+          "sizeSqft": 713,
+          "bedrooms": 2,
+          "nettMinRM": null,
+          "nettMaxRM": null,
+          "grossMinRM": null,
+          "grossMaxRM": null,
+          "psfRM": null,
+          "soldOut": false,
+          "raw": "Type B1: 713sf | Dual Key 2 Rooms",
+          "held": []
+        },
+        {
+          "sheetRow": 262,
+          "label": "Type B",
+          "sizeSqft": 657,
+          "bedrooms": 2,
+          "nettMinRM": null,
+          "nettMaxRM": null,
+          "grossMinRM": null,
+          "grossMaxRM": null,
+          "psfRM": null,
+          "soldOut": false,
+          "raw": "Type B: 657sf | Dual Key 2 Rooms",
+          "held": []
+        },
+        {
+          "sheetRow": 263,
+          "label": "Type B2",
+          "sizeSqft": 653,
+          "bedrooms": 2,
+          "nettMinRM": null,
+          "nettMaxRM": null,
+          "grossMinRM": null,
+          "grossMaxRM": null,
+          "psfRM": null,
+          "soldOut": false,
+          "raw": "Type B2: 653sf - Dual Key 2 Rooms | Dual Key 2 Rooms",
+          "held": []
+        },
+        {
+          "sheetRow": 264,
+          "label": "Type B3 & B4",
+          "sizeSqft": 684,
+          "bedrooms": 2,
+          "nettMinRM": null,
+          "nettMaxRM": null,
+          "grossMinRM": null,
+          "grossMaxRM": null,
+          "psfRM": null,
+          "soldOut": false,
+          "raw": "Type B3 & B4: 684sf | Dual Key 2 Rooms",
+          "held": []
+        },
+        {
+          "sheetRow": 265,
+          "label": "Type B5",
+          "sizeSqft": 648,
+          "bedrooms": 2,
+          "nettMinRM": null,
+          "nettMaxRM": null,
+          "grossMinRM": null,
+          "grossMaxRM": null,
+          "psfRM": null,
+          "soldOut": false,
+          "raw": "Type B5: 648sf | Dual Key 2 Rooms",
+          "held": []
+        },
+        {
+          "sheetRow": 266,
+          "label": "Type C",
+          "sizeSqft": 982,
+          "bedrooms": 2,
+          "nettMinRM": null,
+          "nettMaxRM": null,
+          "grossMinRM": null,
+          "grossMaxRM": null,
+          "psfRM": null,
+          "soldOut": false,
+          "raw": "Type C: 982sf | 2+1 Rooms",
+          "held": []
+        },
+        {
+          "sheetRow": 267,
+          "label": "Type C1",
+          "sizeSqft": 991,
+          "bedrooms": 2,
+          "nettMinRM": null,
+          "nettMaxRM": null,
+          "grossMinRM": null,
+          "grossMaxRM": null,
+          "psfRM": null,
+          "soldOut": false,
+          "raw": "Type C1: 991sf | 2+1 Rooms",
+          "held": []
+        },
+        {
+          "sheetRow": 268,
+          "label": "Type D",
+          "sizeSqft": 1319,
+          "bedrooms": 3,
+          "nettMinRM": null,
+          "nettMaxRM": null,
+          "grossMinRM": null,
+          "grossMaxRM": null,
+          "psfRM": null,
+          "soldOut": false,
+          "raw": "Type D: 1319sf | 3+1 Rooms",
+          "held": []
+        }
+      ],
+      "tenure": "Leasehold",
+      "completion": {
+        "kind": "future_or_expected",
+        "year": null
+      },
+      "area": "KLCC",
+      "facts": {
+        "area": "KLCC",
+        "developer": null,
+        "landTitle": "Commercial Under HDA",
+        "maintenanceFee": null,
+        "tenure": "Leasehold",
+        "totalUnits": "1033",
+        "floors": null,
+        "completion": "Q3 2032",
+        "topReasons": null,
+        "furnishing": "Fully Furnished",
+        "carPark": null
+      },
+      "focusLists": [],
+      "factSheet": "factsheets/divine-klcc-YN37fD.md"
+    }
+  ],
+  "skipped": [],
+  "heldBack": [
+    {
+      "docId": "OpPrda5GecwQJ1OFqEPx",
+      "inventoryName": "Beverly TRX",
+      "sheetRow": 249,
+      "unit": "Type A",
+      "column": "Gross",
+      "sheetText": "1778570.0",
+      "reason": "a bare number with no unit (it could be a price per square foot or a total)"
+    },
+    {
+      "docId": "OpPrda5GecwQJ1OFqEPx",
+      "inventoryName": "Beverly TRX",
+      "sheetRow": 250,
+      "unit": "Type A1",
+      "column": "Gross",
+      "sheetText": "2157960.0",
+      "reason": "a bare number with no unit (it could be a price per square foot or a total)"
+    },
+    {
+      "docId": "OpPrda5GecwQJ1OFqEPx",
+      "inventoryName": "Beverly TRX",
+      "sheetRow": 251,
+      "unit": "Type B",
+      "column": "Gross",
+      "sheetText": "2437440.0",
+      "reason": "a bare number with no unit (it could be a price per square foot or a total)"
+    },
+    {
+      "docId": "OpPrda5GecwQJ1OFqEPx",
+      "inventoryName": "Beverly TRX",
+      "sheetRow": 252,
+      "unit": "Type B1",
+      "column": "Gross",
+      "sheetText": "3015240.0",
+      "reason": "a bare number with no unit (it could be a price per square foot or a total)"
+    },
+    {
+      "docId": "OpPrda5GecwQJ1OFqEPx",
+      "inventoryName": "Beverly TRX",
+      "sheetRow": 253,
+      "unit": "Type C",
+      "column": "Gross",
+      "sheetText": "3997390.0",
+      "reason": "a bare number with no unit (it could be a price per square foot or a total)"
+    },
+    {
+      "docId": "OpPrda5GecwQJ1OFqEPx",
+      "inventoryName": "Beverly TRX",
+      "sheetRow": 254,
+      "unit": "Type C1",
+      "column": "Gross",
+      "sheetText": "4504930.0",
+      "reason": "a bare number with no unit (it could be a price per square foot or a total)"
+    },
+    {
+      "docId": "OpPrda5GecwQJ1OFqEPx",
+      "inventoryName": "Beverly TRX",
+      "sheetRow": 255,
+      "unit": "Type C2",
+      "column": "Gross",
+      "sheetText": "5192990.0",
+      "reason": "a bare number with no unit (it could be a price per square foot or a total)"
+    },
+    {
+      "docId": "OpPrda5GecwQJ1OFqEPx",
+      "inventoryName": "Beverly TRX",
+      "sheetRow": 256,
+      "unit": "Type C3",
+      "column": "Gross",
+      "sheetText": "5431030.0",
+      "reason": "a bare number with no unit (it could be a price per square foot or a total)"
+    },
+    {
+      "docId": "OpPrda5GecwQJ1OFqEPx",
+      "inventoryName": "Beverly TRX",
+      "sheetRow": 257,
+      "unit": "Type D",
+      "column": "Gross",
+      "sheetText": "9383450.0",
+      "reason": "a bare number with no unit (it could be a price per square foot or a total)"
+    },
+    {
+      "docId": "OpPrda5GecwQJ1OFqEPx",
+      "inventoryName": "Beverly TRX",
+      "sheetRow": 258,
+      "unit": "Type D1",
+      "column": "Gross",
+      "sheetText": "10240300.0",
+      "reason": "a bare number with no unit (it could be a price per square foot or a total)"
+    }
+  ],
+  "conflicts": []
+}
