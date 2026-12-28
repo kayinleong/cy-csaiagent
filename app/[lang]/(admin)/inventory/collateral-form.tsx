@@ -30,32 +30,27 @@ import { Card, CardHeader, CardContent, CardFooter } from '@/components/ui/card'
 import { Field, FieldGroup, FieldLabel, FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { attachCollateralAction } from './actions'
-
-// ─── Collateral reference type (for display chips) ────────────────────────────
-
-interface CollateralRef {
-  id: string
-  type: string
-  lang: string
-  storagePath?: string
-  externalUrl?: string
-}
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 
 interface CollateralFormProps {
   projectId: string
-  /** Existing collateral to render as badge chips (optional — passed from parent if available) */
-  existing?: CollateralRef[]
   /** Callback when the user closes / finishes attaching */
   onDone?: () => void
+  /** Called after a collateral item was attached, so the panel can reload what is on file. */
+  onAttached?: () => void
+  /** Render without the card frame and heading, inside the slide-out panel (quick-kayinleong-116). */
+  embedded?: boolean
 }
+
+/** Card chrome removed for the slide-out panel: no ring, no inner padding, flush footer. */
+const EMBEDDED_CARD =
+  'bg-transparent py-0 ring-0 [&_[data-slot=card-header]]:px-0 [&_[data-slot=card-content]]:px-0 [&_[data-slot=card-footer]]:bg-transparent [&_[data-slot=card-footer]]:px-0'
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export function CollateralForm({ projectId, existing = [], onDone }: CollateralFormProps) {
+export function CollateralForm({ projectId, onDone, onAttached, embedded = false }: CollateralFormProps) {
   const t = useTranslations('inventory')
   const [isPending, startTransition] = useTransition()
   const [useStoragePath, setUseStoragePath] = useState(true)
@@ -114,54 +109,23 @@ export function CollateralForm({ projectId, existing = [], onDone }: CollateralF
       // Reset the form
       const form = e.target as HTMLFormElement
       form.reset()
+      onAttached?.()
     })
   }
 
   return (
-    <Card>
+    <Card className={embedded ? EMBEDDED_CARD : undefined}>
       <CardHeader>
-        <h3 className="text-base font-semibold">{t('collateralSection')}</h3>
+        <h3 className="text-base font-semibold">{embedded ? t('collateralAddHeading') : t('collateralSection')}</h3>
         <p className="text-sm text-muted-foreground">{t('collateralDescription')}</p>
       </CardHeader>
-
-      {/* Existing collateral chips */}
-      {existing.length > 0 && (
-        <div className="flex flex-wrap gap-2 px-6 pb-2">
-          {existing.map((item) => (
-            <Badge key={item.id} variant="secondary" className="gap-1">
-              <span className="font-medium">{item.type}</span>
-              <span className="text-muted-foreground">[{item.lang}]</span>
-              {item.externalUrl ? (
-                <a
-                  href={item.externalUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline"
-                >
-                  link
-                </a>
-              ) : (
-                // quick-kayinleong-050: a storagePath alone is NOT web-addressable, so
-                // this is deliberately not an anchor. Label it so an admin can see the
-                // asset is unreachable rather than reading a path as if it were a link.
-                <span className="opacity-60" title={item.storagePath}>
-                  no link
-                </span>
-              )}
-            </Badge>
-          ))}
-        </div>
-      )}
-      {existing.length === 0 && (
-        <p className="px-6 pb-2 text-sm text-muted-foreground">{t('collateralNoItems')}</p>
-      )}
 
       {/* Attach form */}
       <form onSubmit={handleSubmit}>
         <CardContent>
           <FieldGroup>
             {/* Type + Lang row */}
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field orientation="vertical">
                 <FieldLabel htmlFor="col-type">{t('collateralType')}</FieldLabel>
                 <select

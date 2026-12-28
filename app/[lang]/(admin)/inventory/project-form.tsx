@@ -25,7 +25,7 @@
  *   - src/firebase/collections.ts (ProjectDoc — fields the form edits)
  */
 
-import { useState, useTransition } from 'react'
+import { useId, useState, useTransition } from 'react'
 import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
 import { Card, CardHeader, CardContent, CardFooter } from '@/components/ui/card'
@@ -47,14 +47,26 @@ interface ProjectFormProps {
   onSuccess?: () => void
   /** Callback to cancel edit mode */
   onCancel?: () => void
+  /**
+   * Render inside the slide-out panel (quick-kayinleong-116): no card frame and no heading of its
+   * own (the panel's title is the project name), so the form is not a box inside a box.
+   */
+  embedded?: boolean
 }
 
 type FieldErrors = Partial<Record<string, string[]>>
 
+/** Card chrome removed for the slide-out panel: no ring, no inner padding, flush footer. */
+const EMBEDDED_CARD =
+  'bg-transparent py-0 ring-0 [&_[data-slot=card-header]]:px-0 [&_[data-slot=card-content]]:px-0 [&_[data-slot=card-footer]]:bg-transparent [&_[data-slot=card-footer]]:px-0'
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export function ProjectForm({ projectId, initialValues, onSuccess, onCancel }: ProjectFormProps) {
+export function ProjectForm({ projectId, initialValues, onSuccess, onCancel, embedded = false }: ProjectFormProps) {
   const t = useTranslations('inventory')
+  // Unique field ids: the add form on the page and the edit form in the slide-out panel can be
+  // mounted together, and a shared id would send a label click to the wrong field.
+  const uid = useId()
   const [isPending, startTransition] = useTransition()
   const [errors, setErrors] = useState<FieldErrors>({})
   const [vpStatus, setVpStatus] = useState(initialValues?.vpStatus ?? false)
@@ -141,21 +153,23 @@ export function ProjectForm({ projectId, initialValues, onSuccess, onCancel }: P
     'flex h-9 w-full rounded-lg border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50'
 
   return (
-    <Card>
-      <CardHeader>
-        <h2 className="text-lg font-semibold">
-          {isEdit ? t('editProject') : t('addProject')}
-        </h2>
-      </CardHeader>
+    <Card className={embedded ? EMBEDDED_CARD : undefined}>
+      {!embedded && (
+        <CardHeader>
+          <h2 className="text-lg font-semibold">
+            {isEdit ? t('editProject') : t('addProject')}
+          </h2>
+        </CardHeader>
+      )}
 
       <form onSubmit={handleSubmit}>
         <CardContent>
           <FieldGroup>
             {/* Name */}
             <Field orientation="vertical">
-              <FieldLabel htmlFor="name">{t('fieldName')}</FieldLabel>
+              <FieldLabel htmlFor={`${uid}-name`}>{t('fieldName')}</FieldLabel>
               <Input
-                id="name"
+                id={`${uid}-name`}
                 name="name"
                 placeholder="e.g. Sky Residences"
                 defaultValue={initialValues?.name ?? ''}
@@ -167,9 +181,9 @@ export function ProjectForm({ projectId, initialValues, onSuccess, onCancel }: P
 
             {/* Status */}
             <Field orientation="vertical">
-              <FieldLabel htmlFor="status">{t('fieldStatus')}</FieldLabel>
+              <FieldLabel htmlFor={`${uid}-status`}>{t('fieldStatus')}</FieldLabel>
               <select
-                id="status"
+                id={`${uid}-status`}
                 name="status"
                 defaultValue={initialValues?.status ?? 'active'}
                 disabled={isPending}
@@ -183,11 +197,11 @@ export function ProjectForm({ projectId, initialValues, onSuccess, onCancel }: P
             </Field>
 
             {/* Price + Tenure row */}
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field orientation="vertical">
-                <FieldLabel htmlFor="priceValue">{t('fieldPrice')}</FieldLabel>
+                <FieldLabel htmlFor={`${uid}-priceValue`}>{t('fieldPrice')}</FieldLabel>
                 <Input
-                  id="priceValue"
+                  id={`${uid}-priceValue`}
                   name="priceValue"
                   type="number"
                   min={1}
@@ -201,9 +215,9 @@ export function ProjectForm({ projectId, initialValues, onSuccess, onCancel }: P
               </Field>
 
               <Field orientation="vertical">
-                <FieldLabel htmlFor="tenure">{t('fieldTenure')}</FieldLabel>
+                <FieldLabel htmlFor={`${uid}-tenure`}>{t('fieldTenure')}</FieldLabel>
                 <Input
-                  id="tenure"
+                  id={`${uid}-tenure`}
                   name="tenure"
                   placeholder="Leasehold / Freehold"
                   defaultValue={initialValues?.tenure ?? ''}
@@ -215,11 +229,11 @@ export function ProjectForm({ projectId, initialValues, onSuccess, onCancel }: P
             </div>
 
             {/* Bedrooms + Location row */}
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field orientation="vertical">
-                <FieldLabel htmlFor="bedrooms">{t('fieldBedrooms')}</FieldLabel>
+                <FieldLabel htmlFor={`${uid}-bedrooms`}>{t('fieldBedrooms')}</FieldLabel>
                 <Input
-                  id="bedrooms"
+                  id={`${uid}-bedrooms`}
                   name="bedrooms"
                   type="number"
                   min={1}
@@ -233,9 +247,9 @@ export function ProjectForm({ projectId, initialValues, onSuccess, onCancel }: P
               </Field>
 
               <Field orientation="vertical">
-                <FieldLabel htmlFor="locationText">{t('fieldLocation')}</FieldLabel>
+                <FieldLabel htmlFor={`${uid}-locationText`}>{t('fieldLocation')}</FieldLabel>
                 <Input
-                  id="locationText"
+                  id={`${uid}-locationText`}
                   name="locationText"
                   placeholder="Cheras, Kuala Lumpur — near LRT"
                   defaultValue={initialValues?.locationText ?? ''}
@@ -248,9 +262,9 @@ export function ProjectForm({ projectId, initialValues, onSuccess, onCancel }: P
 
             {/* Description */}
             <Field orientation="vertical">
-              <FieldLabel htmlFor="description">{t('fieldDescription')}</FieldLabel>
+              <FieldLabel htmlFor={`${uid}-description`}>{t('fieldDescription')}</FieldLabel>
               <Textarea
-                id="description"
+                id={`${uid}-description`}
                 name="description"
                 placeholder="Plain-language project description…"
                 rows={4}
@@ -263,11 +277,11 @@ export function ProjectForm({ projectId, initialValues, onSuccess, onCancel }: P
             </Field>
 
             {/* VP Status + VP Date */}
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field orientation="vertical">
-                <FieldLabel htmlFor="vpStatus">{t('fieldVpStatus')}</FieldLabel>
+                <FieldLabel htmlFor={`${uid}-vpStatus`}>{t('fieldVpStatus')}</FieldLabel>
                 <select
-                  id="vpStatus"
+                  id={`${uid}-vpStatus`}
                   name="vpStatus"
                   value={vpStatus ? 'true' : 'false'}
                   onChange={(e) => setVpStatus(e.target.value === 'true')}
@@ -280,9 +294,9 @@ export function ProjectForm({ projectId, initialValues, onSuccess, onCancel }: P
               </Field>
 
               <Field orientation="vertical">
-                <FieldLabel htmlFor="vpDate">{t('vpDateLabel')}</FieldLabel>
+                <FieldLabel htmlFor={`${uid}-vpDate`}>{t('vpDateLabel')}</FieldLabel>
                 <Input
-                  id="vpDate"
+                  id={`${uid}-vpDate`}
                   name="vpDate"
                   type="date"
                   disabled={isPending || !vpStatus}
@@ -296,11 +310,11 @@ export function ProjectForm({ projectId, initialValues, onSuccess, onCancel }: P
             </div>
 
             {/* Bumi quota + Foreign eligible row */}
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field orientation="vertical">
-                <FieldLabel htmlFor="bumiQuota">{t('fieldBumi')}</FieldLabel>
+                <FieldLabel htmlFor={`${uid}-bumiQuota`}>{t('fieldBumi')}</FieldLabel>
                 <select
-                  id="bumiQuota"
+                  id={`${uid}-bumiQuota`}
                   name="bumiQuota"
                   defaultValue={initialValues?.bumiQuota ? 'true' : 'false'}
                   disabled={isPending}
@@ -312,9 +326,9 @@ export function ProjectForm({ projectId, initialValues, onSuccess, onCancel }: P
               </Field>
 
               <Field orientation="vertical">
-                <FieldLabel htmlFor="foreignEligible">{t('fieldForeign')}</FieldLabel>
+                <FieldLabel htmlFor={`${uid}-foreignEligible`}>{t('fieldForeign')}</FieldLabel>
                 <select
-                  id="foreignEligible"
+                  id={`${uid}-foreignEligible`}
                   name="foreignEligible"
                   defaultValue={initialValues?.foreignEligible ? 'true' : 'false'}
                   disabled={isPending}

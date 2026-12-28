@@ -15,8 +15,9 @@
  * Threat model:
  *   T-03-22: Elevation of privilege — every SA re-checks admin via getSessionUser()
  *             AND the core assertAdmin (two independent gates).
- *   T-03-23: Tampering — importProjectsAction passes raw to importProjects which
- *             validates each row before any write (per-row errors returned).
+ *   T-116-01: Information disclosure — loadProjectLibraryAction re-checks admin via
+ *             getSessionUser() AND the core assertAdmin, and returns only the projected
+ *             fields (no embeddings, no chunk text).
  *   T-03-25: Spoofing — role is read from the VERIFIED session token, never from
  *             the request body.
  *
@@ -24,7 +25,7 @@
  *   - 03-08-PLAN.md Task 1
  *   - app/[lang]/(admin)/kb/actions.ts (getSessionUser pattern)
  *   - src/inventory/crud.ts (createProject/updateProject/hideProject/attachCollateral)
- *   - src/inventory/import.ts (importProjects, csvProjectSource)
+ *   - src/inventory/project-library.ts (readProjectLibrary — collateral + KB docs of a project)
  */
 
 import { cookies } from 'next/headers'
@@ -38,7 +39,7 @@ import {
   type UpdateProjectPatch,
   type AttachCollateralInput,
 } from '@/src/inventory/crud'
-import { importProjects, csvProjectSource } from '@/src/inventory/import'
+import { readProjectLibrary, type ProjectLibrary } from '@/src/inventory/project-library'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -66,9 +67,12 @@ export interface InventoryActionResult {
   error?: string
   projectId?: string
   collateralId?: string
-  created?: number
-  errors?: Array<{ row: number; message: string }>
 }
+
+/** Result of loading what is already on file for a project (quick-kayinleong-116). */
+export type ProjectLibraryResult =
+  | { ok: true; library: ProjectLibrary }
+  | { ok: false; error: string }
 
 // ─── createProjectAction ──────────────────────────────────────────────────────
 
@@ -164,26 +168,23 @@ export async function attachCollateralAction(
   }
 }
 
-// ─── importProjectsAction ─────────────────────────────────────────────────────
+// ─── loadProjectLibraryAction ─────────────────────────────────────────────────
 
 /**
- * Parse, validate, and bulk-create projects from a raw CSV string.
+ * Load what is already on file for one project: its distinct collateral links (grouped by type)
+ * and its KB documents (superseded versions left out). Read-only, called when the admin opens
+ * a project's Collateral tab, so the table page itself carries none of it.
  *
- * Uses the default csvProjectSource adapter (G4 FORMAT TBD — Assumption A1,
- * flagged for Derek to confirm; see 03-08-SUMMARY.md § Flagged Decision G4).
- *
- * Per-row validation errors are returned in the result (T-03-23 / ASVS V5).
- * Invalid rows are NOT written to Firestore.
+ * Admin re-checked via getSessionUser() + assertAdmin inside readProjectLibrary (T-116-01).
  */
-export async function importProjectsAction(raw: string): Promise<InventoryActionResult> {
+export async function loadProjectLibraryAction(projectId: string): Promise<ProjectLibraryResult> {
   try {
     const user = await getSessionUser()
-    const result = await importProjects(raw, csvProjectSource, user)
-    return {
-      ok: true,
-      created: result.created,
-      errors: result.errors,
+    if (typeof projectId !== 'string' || projectId.trim() === '') {
+      return { ok: false, error: 'Missing project id' }
     }
+    const library = await readProjectLibrary(user, projectId)
+    return { ok: true, library }
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error'
     return { ok: false, error: message }

@@ -7,7 +7,8 @@
  *   1. await cookies() → __session → requireUser (async cookies — Next.js 16)
  *   2. Admin gate: role !== 'admin' → redirect to chat
  *   3. List projects server-side (listProjects — admin-gated read)
- *   4. Render client islands: ProjectList, ProjectForm (add), CSV import
+ *   4. Render client islands: ProjectList (search, filters, sort, slide-out panel) and the
+ *      collapsed ProjectForm (add). There is no CSV import (removed in quick-kayinleong-116).
  *
  * Threat model:
  *   T-03-22: RSC admin gate — non-admins redirect to /${lang}/chat before any
@@ -30,7 +31,6 @@ import { ProjectList, type SerializableProjectWithId } from './project-list'
 import { serializeProjectData } from './serialize-project'
 import { AddPanel } from '../../_components/add-panel'
 import { ProjectForm } from './project-form'
-import { ImportForm } from './import-form'
 
 interface PageProps {
   params: Promise<{ lang: string }>
@@ -76,7 +76,7 @@ export default async function InventoryAdminPage({ params }: PageProps) {
   try {
     projects = await listProjects(user)
   } catch (err) {
-    // Non-blocking — show empty list on error; admin can still add/import. Logged (error
+    // Non-blocking — show empty list on error; admin can still add a project. Logged (error
     // name/message only, no PII) so an empty list caused by a failure is not silent.
     console.error(
       '[inventory] listProjects failed:',
@@ -118,12 +118,6 @@ export default async function InventoryAdminPage({ params }: PageProps) {
           {t('existingProjects')} ({projects.length})
         </h2>
         <ProjectList projects={serializedProjects} lang={lang} />
-      </div>
-
-      {/* CSV import */}
-      <div className="mb-10">
-        <h2 className="mb-4 text-lg font-semibold">{t('importSection')}</h2>
-        <ImportForm />
       </div>
     </div>
   )
