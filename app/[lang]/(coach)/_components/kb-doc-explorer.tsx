@@ -32,9 +32,11 @@ import {
 } from '../dashboard/actions'
 import { InlineCorrectionDialog, type CorrectionTarget } from './inline-correction-dialog'
 import { Paginator, usePagination } from '../../_components/paginator'
+import { kbStatusLabel, pillarLabel, type LabelTranslator } from './dashboard-labels'
 
 export function KbDocExplorer() {
   const t = useTranslations('dashboard')
+  const tl = t as unknown as LabelTranslator
   const [docs, setDocs] = useState<KbDocSummary[] | null>(null)
   const [error, setError] = useState(false)
   const [search, setSearch] = useState('')
@@ -88,7 +90,8 @@ export function KbDocExplorer() {
         value={search}
         onChange={(e) => { setSearch(e.target.value); setPage(1) }}
         placeholder={t('kbExplorerSearch')}
-        className="max-w-sm"
+        aria-label={t('kbExplorerSearch')}
+        className="w-full max-w-sm"
       />
 
       {docs === null && !error && (
@@ -99,7 +102,7 @@ export function KbDocExplorer() {
         <div className="flex items-center gap-3">
           <p className="text-sm text-destructive">{t('kbExplorerError')}</p>
           <Button size="sm" variant="outline" onClick={() => void load()}>
-            {t('kbExplorerLoading')}
+            {t('kbExplorerRetry')}
           </Button>
         </div>
       )}
@@ -114,9 +117,9 @@ export function KbDocExplorer() {
             <TableHeader>
               <TableRow>
                 <TableHead>{t('kbExplorerColTitle')}</TableHead>
-                <TableHead>{t('kbExplorerColLang')}</TableHead>
-                <TableHead>{t('kbExplorerColPillar')}</TableHead>
-                <TableHead>{t('kbExplorerColVersion')}</TableHead>
+                <TableHead className="hidden lg:table-cell">{t('kbExplorerColLang')}</TableHead>
+                <TableHead className="hidden lg:table-cell">{t('kbExplorerColPillar')}</TableHead>
+                <TableHead className="hidden lg:table-cell">{t('kbExplorerColVersion')}</TableHead>
                 <TableHead>{t('kbExplorerColStatus')}</TableHead>
                 <TableHead className="text-right" />
               </TableRow>
@@ -124,17 +127,21 @@ export function KbDocExplorer() {
             <TableBody>
               {pageItems.map((doc) => (
                 <TableRow key={doc.id}>
-                  <TableCell className="font-medium">{doc.title}</TableCell>
-                  <TableCell className="uppercase text-xs text-muted-foreground">
+                  <TableCell className="whitespace-normal font-medium [overflow-wrap:anywhere]">
+                    {doc.title}
+                  </TableCell>
+                  <TableCell className="hidden text-xs uppercase text-muted-foreground lg:table-cell">
                     {doc.lang}
                   </TableCell>
-                  <TableCell>
-                    <Badge variant="secondary">{doc.pillar}</Badge>
+                  <TableCell className="hidden lg:table-cell">
+                    <Badge variant="secondary">{pillarLabel(tl, doc.pillar)}</Badge>
                   </TableCell>
-                  <TableCell className="text-sm tabular-nums">v{doc.version}</TableCell>
+                  <TableCell className="hidden text-sm tabular-nums lg:table-cell">
+                    v{doc.version}
+                  </TableCell>
                   <TableCell>
                     <Badge variant={doc.status === 'published' ? 'default' : 'outline'}>
-                      {doc.status}
+                      {kbStatusLabel(tl, doc.status)}
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right">

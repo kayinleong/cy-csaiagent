@@ -37,6 +37,10 @@ import {
   CHART_SECONDARY,
 } from '../../_components/charts/lazy-chart'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import {
+  journeyStageLabel,
+  type JourneyTranslator,
+} from '../../_components/journey-label'
 import type { AgentRow } from './downline-table'
 
 interface FunnelData {
@@ -51,24 +55,28 @@ interface MetricsPanelProps {
 
 export function MetricsPanel({ funnel, agentRows }: MetricsPanelProps) {
   const t = useTranslations('dashboard')
+  const tj = useTranslations('journey') as unknown as JourneyTranslator
 
   // Training-stage funnel bar chart data
   const funnelData = Object.entries(funnel.stages).map(([stage, count]) => ({
-    stage,
+    stage: journeyStageLabel(tj, stage),
     count,
   }))
 
   // Ramp line chart data: each agent as a data point with velocity (checkpoint index)
+  // The series keys are the legend / tooltip labels, so they carry translated words.
+  const stepSeries = t('rampSeriesStep')
+  const daysSeries = t('rampSeriesDays')
   const rampData = agentRows.map((agent, index) => ({
     name: `A${index + 1}`, // anonymized agent label (no raw uid in chart)
-    checkpoint: agent.velocity,
-    days: agent.daysInJourney,
+    [stepSeries]: agent.velocity,
+    [daysSeries]: agent.daysInJourney,
   }))
 
   const stallPct = Math.round(funnel.stallRate * 100)
 
   return (
-    <div className="grid gap-6 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
       {/* Training-stage funnel BarChart (CDASH-05) */}
       <Card>
         <CardHeader>
@@ -109,8 +117,8 @@ export function MetricsPanel({ funnel, agentRows }: MetricsPanelProps) {
               xKey="name"
               showLegend
               series={[
-                { dataKey: 'checkpoint', color: CHART_PRIMARY },
-                { dataKey: 'days', color: CHART_SECONDARY, dashed: true },
+                { dataKey: stepSeries, color: CHART_PRIMARY },
+                { dataKey: daysSeries, color: CHART_SECONDARY, dashed: true },
               ]}
             />
           )}

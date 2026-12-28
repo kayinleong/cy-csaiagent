@@ -113,8 +113,8 @@ export function UserList({ users, budgets = [] }: UserListProps) {
             <TableRow>
               <TableHead>{t('colEmail')}</TableHead>
               <TableHead>{t('colRole')}</TableHead>
-              <TableHead>{t('colCoach')}</TableHead>
-              <TableHead>{t('colUsage')}</TableHead>
+              <TableHead className="hidden lg:table-cell">{t('colCoach')}</TableHead>
+              <TableHead className="hidden lg:table-cell">{t('colUsage')}</TableHead>
               <TableHead className="text-right">{t('colActions')}</TableHead>
             </TableRow>
           </TableHeader>
@@ -123,7 +123,10 @@ export function UserList({ users, budgets = [] }: UserListProps) {
               const coachEmail = u.seniorCoachId ? (emailByUid.get(u.seniorCoachId) ?? null) : null
               return (
                 <TableRow key={u.id}>
-                  <TableCell className={u.email ? 'text-sm' : 'font-mono text-xs'}>
+                  {/* Wraps below md so Email, Role and Actions all fit on a phone (R4). */}
+                  <TableCell
+                    className={`whitespace-normal break-all lg:whitespace-nowrap lg:break-normal ${u.email ? 'text-sm' : 'font-mono text-xs'}`}
+                  >
                     {u.email ?? `${u.displayRef}…`}
                   </TableCell>
                   <TableCell>
@@ -131,12 +134,12 @@ export function UserList({ users, budgets = [] }: UserListProps) {
                       {t(roleLabelKey(u.role) as Parameters<typeof t>[0])}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
+                  <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
                     {u.seniorCoachId
                       ? (coachEmail ?? `${u.seniorCoachId.slice(0, 8)}…`)
                       : '—'}
                   </TableCell>
-                  <TableCell className="text-sm">
+                  <TableCell className="hidden text-sm lg:table-cell">
                     {(() => {
                       const b = budgetByUid.get(u.id)
                       // A just-reset row, or an agent with no doc, has a fresh budget.

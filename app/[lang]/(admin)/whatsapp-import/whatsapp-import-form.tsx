@@ -562,7 +562,7 @@ export function WhatsAppImportForm({ lang, projects: initialProjects }: Props) {
           {parsed && (
             <dl className="mt-4 grid grid-cols-2 gap-2 text-sm">
               <dt className="text-muted-foreground">{t('detectedGroup')}</dt>
-              <dd className="font-medium">{parsed.groupName || t('unknownGroup')}</dd>
+              <dd className="font-medium break-words">{parsed.groupName || t('unknownGroup')}</dd>
               <dt className="text-muted-foreground">{t('participants')}</dt>
               <dd className="font-medium">{parsed.participantCount}</dd>
               <dt className="text-muted-foreground">{t('messages')}</dt>
@@ -648,7 +648,7 @@ export function WhatsAppImportForm({ lang, projects: initialProjects }: Props) {
 
           <CardContent className="space-y-4">
             {/* Mode toggle */}
-            <div className="flex gap-4 text-sm">
+            <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
               <label className="flex items-center gap-2">
                 <input
                   type="radio"

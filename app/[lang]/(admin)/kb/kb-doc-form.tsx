@@ -359,7 +359,7 @@ export function KbDocForm({ docId, initialValues, onSuccess }: KbDocFormProps) {
         <p className="text-sm text-muted-foreground">
           {isEdit
             ? 'Update the KB document. Changing content will re-index all chunks.'
-            : 'Create a new KB document. Upload a file or paste text — content will be chunked and indexed for RAG retrieval.'}
+            : 'Create a new KB document. Upload a file or paste text — once it is saved and published, the AI agents can answer from it.'}
         </p>
       </CardHeader>
 
@@ -501,7 +501,7 @@ export function KbDocForm({ docId, initialValues, onSuccess }: KbDocFormProps) {
               <FieldDescription>
                 {selectedFile
                   ? 'Content is extracted automatically from the uploaded file. You may also type supplemental text here.'
-                  : 'Plain text content. This will be chunked into ~400-token passages and embedded for vector retrieval.'}
+                  : 'Plain text content. It is split into short passages so the AI agents can find the right part when they answer.'}
               </FieldDescription>
               <FieldError errors={errors.content} />
             </Field>

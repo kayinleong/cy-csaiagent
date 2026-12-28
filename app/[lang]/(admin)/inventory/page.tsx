@@ -28,6 +28,7 @@ import { requireUser, UnauthorizedError } from '@/src/firebase/auth'
 import { listProjects } from '@/src/inventory/list'
 import { ProjectList, type SerializableProjectWithId } from './project-list'
 import { serializeProjectData } from './serialize-project'
+import { AddPanel } from '../../_components/add-panel'
 import { ProjectForm } from './project-form'
 import { ImportForm } from './import-form'
 
@@ -103,10 +104,12 @@ export default async function InventoryAdminPage({ params }: PageProps) {
         <p className="mt-1 text-sm text-muted-foreground">{t('subtitle')}</p>
       </div>
 
-      {/* Add project form */}
+      {/* Add project form — collapsed behind a button so the list stays on screen (U2). The
+          form carries its own "Add project" heading, so none is repeated here. */}
       <div className="mb-10">
-        <h2 className="mb-4 text-lg font-semibold">{t('addProject')}</h2>
-        <ProjectForm />
+        <AddPanel label={t('addProject')} cancelLabel={t('cancel')}>
+          <ProjectForm />
+        </AddPanel>
       </div>
 
       {/* Existing projects */}

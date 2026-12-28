@@ -70,7 +70,9 @@ export default async function UsersAdminPage({ params }: PageProps) {
         <p className="mt-1 text-sm text-muted-foreground">{t('pageSubtitle')}</p>
       </div>
 
-      <div className="grid gap-10">
+      {/* grid-cols-[minmax(0,1fr)]: the track must not grow to the widest table, or the whole
+          page scrolls sideways on phones (quick-kayinleong-115, R2). */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-10">
         {/* All users directory */}
         <section>
           <h2 className="mb-4 text-lg font-semibold">{t('listTitle')} ({users.length})</h2>

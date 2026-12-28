@@ -204,9 +204,9 @@ export function ConversationViewer({ lang: _lang, initialCid = null }: Conversat
           <TableHeader>
             <TableRow>
               <TableHead>{t('colConversation')}</TableHead>
-              <TableHead>{t('colPillar')}</TableHead>
+              <TableHead className="hidden lg:table-cell">{t('colPillar')}</TableHead>
               <TableHead>{t('colAgent')}</TableHead>
-              <TableHead>{t('colLead')}</TableHead>
+              <TableHead className="hidden lg:table-cell">{t('colLead')}</TableHead>
               <TableHead>{t('colLastMessage')}</TableHead>
               <TableHead />
             </TableRow>
@@ -215,15 +215,15 @@ export function ConversationViewer({ lang: _lang, initialCid = null }: Conversat
             {pageItems.map((conv) => (
               <TableRow key={conv.cid}>
                 <TableCell className="font-mono text-xs">{conv.cid.slice(0, 12)}…</TableCell>
-                <TableCell>
+                <TableCell className="hidden lg:table-cell">
                   <Badge variant={pillarBadgeVariant(conv.pillar)}>
                     {conv.pillar ?? '—'}
                   </Badge>
                 </TableCell>
-                <TableCell className="text-xs text-muted-foreground">
+                <TableCell className="whitespace-normal break-all text-xs text-muted-foreground lg:whitespace-nowrap lg:break-normal">
                   {conv.agentEmail ?? (conv.agentRef ? `${conv.agentRef.slice(0, 8)}…` : '—')}
                 </TableCell>
-                <TableCell className="font-mono text-xs text-muted-foreground">
+                <TableCell className="hidden font-mono text-xs text-muted-foreground lg:table-cell">
                   {conv.leadRef ? `${conv.leadRef.slice(0, 8)}…` : '—'}
                 </TableCell>
                 <TableCell className="text-xs text-muted-foreground">

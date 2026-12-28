@@ -247,7 +247,14 @@
     "ingestedPreviewNote": "This is the exact text the AI retrieves from. It is read-only here — to change it, upload a new file or paste new content below.",
     "ingestProcessing": "Ingestion in progress — {remaining} of {total} chunks remaining. Reload this page to refresh.",
     "ingestFailed": "Ingestion failed — no content was indexed. Re-upload the file or paste the content below to retry.",
-    "ingestEmpty": "No content has been ingested for this document yet."
+    "ingestEmpty": "No content has been ingested for this document yet.",
+    "subtitle": "Manage the documents the AI agents answer from. Only published documents are used.",
+    "searchPlaceholder": "Search titles",
+    "noMatches": "No documents match your search.",
+    "statusPublished": "Published",
+    "statusDraft": "Draft",
+    "statusSuperseded": "Superseded",
+    "cancel": "Cancel"
   },
   "inventory": {
     "title": "Inventory Manager",
@@ -315,7 +322,9 @@
     "collateralAttached": "Collateral attached.",
     "collateralError": "Failed to attach collateral.",
     "collateralNoItems": "No collateral attached yet.",
-    "vpDateLabel": "VP date (leave blank if VP not completed)"
+    "vpDateLabel": "VP date (leave blank if VP not completed)",
+    "searchPlaceholder": "Search project names",
+    "noMatches": "No projects match your search."
   },
   "nav": {
     "dashboard": "Dashboard",
@@ -424,7 +433,7 @@
     "funnelChartTitle": "Training Stage Funnel",
     "stallRateLabel": "Stall rate",
     "rampChartTitle": "Checkpoint Velocity",
-    "rampChartSubtitle": "Checkpoint index (#) and days per agent",
+    "rampChartSubtitle": "Journey step and days per agent",
     "correctionDocIdLabel": "KB Document ID",
     "correctionDocIdPlaceholder": "e.g. abc123def456",
     "correctionContentLabel": "Corrected content",
@@ -441,7 +450,7 @@
     "correctionSelectedDoc": "Correcting document",
     "kbExplorerTitle": "Knowledge Base documents",
     "kbExplorerDescription": "Browse the documents the AI uses. Pick one to correct — no document ID needed.",
-    "kbExplorerSearch": "Search by title…",
+    "kbExplorerSearch": "Search titles",
     "kbExplorerColTitle": "Document",
     "kbExplorerColLang": "Language",
     "kbExplorerColPillar": "Used by",
@@ -481,22 +490,38 @@
       "rampActualLabel": "Actual avg",
       "avgDaysToProductive": "Avg days to productive",
       "gapAggTitle": "Knowledge Gap Aggregation",
-      "gapAggSubtitle": "Most common topics agents ask about by pillar",
-      "gapByPillar": "By pillar",
+      "gapAggSubtitle": "Most common topics agents ask about, by assistant",
       "correctionEvalTitle": "Correction → Eval Feedback",
       "correctionEvalSubtitle": "Recent inline corrections and their eval score impact",
       "correctionColDoc": "Document",
       "correctionColBy": "Corrected by",
       "correctionColStatus": "Re-index status",
       "evalTrendTitle": "Eval scores by suite",
-      "noData": "No data yet."
-    }
+      "noData": "No data yet.",
+      "gapAll": "All"
+    },
+    "daysValue": "{n} days",
+    "stepValue": "Step {n}",
+    "status": {
+      "published": "Published",
+      "unpublished": "Unpublished",
+      "superseded": "Replaced"
+    },
+    "pillar": {
+      "coach": "Coach",
+      "finder": "Finder",
+      "reply": "Reply"
+    },
+    "reasonKbMissBadge": "Knowledge gap",
+    "kbExplorerRetry": "Try again",
+    "rampSeriesStep": "Step",
+    "rampSeriesDays": "Days"
   },
   "adminConversations": {
     "navLabel": "Conversations",
     "pageTitle": "Conversation Log",
     "pageSubtitle": "Review agent and lead conversations for compliance. Every access is audited.",
-    "searchPlaceholder": "Search by conversation ID or agent email…",
+    "searchPlaceholder": "Conversation ID or agent email",
     "idle": "Search a conversation, agent, or lead to review.",
     "noResults": "No conversations found.",
     "loading": "Loading conversation…",
@@ -708,7 +733,7 @@
     "pageTitle": "Model configuration",
     "pageSubtitle": "Set the AI model used by each pillar. Changes are reversible and take a moment to propagate.",
     "currentLabel": "Current value",
-    "newValueLabel": "New model ID",
+    "newValueLabel": "New model ID for {pillar}",
     "inputPlaceholder": "e.g. claude-sonnet-4-6",
     "unsetHint": "Showing the offline fallback — no value published yet.",
     "publishCta": "Publish change",
@@ -738,7 +763,45 @@
     "loadMoreCta": "Load more",
     "emptyTitle": "No matching audit entries",
     "emptyBody": "Adjust the action, actor, or date filters to widen the search.",
-    "genericError": "This view is still preparing. Try again in a few minutes."
+    "genericError": "This view is still preparing. Try again in a few minutes.",
+    "actionLabels": {
+      "chat": "Chat message",
+      "roleAssign": "Role changed",
+      "coachAssign": "Senior coach assigned",
+      "cohortCreate": "Cohort created",
+      "cohortUpdate": "Cohort updated",
+      "cohortDelete": "Cohort deleted",
+      "modelConfigPublish": "Model published",
+      "erasure": "Data erasure",
+      "debugClearAllData": "All data cleared (debug)",
+      "flagConversation": "Conversation flagged",
+      "flagReview": "Flag marked reviewed",
+      "flagDismiss": "Flag dismissed",
+      "userCreate": "User created",
+      "ratelimitReset": "Usage limit reset",
+      "leadCreate": "Lead created",
+      "leadUpdate": "Lead updated",
+      "leadDelete": "Lead deleted",
+      "recordFirstClose": "First close recorded",
+      "clientFactsheetIngest": "Client fact sheets imported",
+      "kbContribution": "Knowledge base edit",
+      "coachDrilldown": "Coach viewed agent data"
+    },
+    "targetLabels": {
+      "conversations": "Conversation",
+      "users": "User",
+      "rateBudgets": "Usage limit",
+      "leads": "Lead",
+      "cohorts": "Cohort",
+      "agentProfiles": "Agent profile",
+      "appConfig": "Model settings",
+      "conversationFlags": "Flag",
+      "kbDocs": "Knowledge document",
+      "erasureRequests": "Erasure request",
+      "erasure": "Data erasure",
+      "knowledgeGaps": "Knowledge gap",
+      "projects": "Project"
+    }
   },
   "adminUsers": {
     "pageTitle": "Users",

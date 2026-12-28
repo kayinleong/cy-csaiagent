@@ -258,22 +258,24 @@ export function LeadManagement({ initialLeads, owners, currentUid }: LeadManagem
               <TableHeader>
                 <TableRow>
                   <TableHead>{t('colLabel')}</TableHead>
-                  <TableHead>{t('colOwner')}</TableHead>
-                  <TableHead>{t('colSegment')}</TableHead>
-                  <TableHead>{t('colNationality')}</TableHead>
-                  <TableHead className="w-24">{t('colConsent')}</TableHead>
-                  <TableHead className="w-28 text-right">{t('colActions')}</TableHead>
+                  <TableHead className="hidden lg:table-cell">{t('colOwner')}</TableHead>
+                  <TableHead className="hidden lg:table-cell">{t('colSegment')}</TableHead>
+                  <TableHead className="hidden lg:table-cell">{t('colNationality')}</TableHead>
+                  <TableHead className="lg:w-24">{t('colConsent')}</TableHead>
+                  <TableHead className="text-right lg:w-28">{t('colActions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {pageItems.map((lead) => (
                   <TableRow key={lead.id}>
-                    <TableCell className="font-mono text-xs font-medium">{lead.label}</TableCell>
-                    <TableCell className="text-sm">{ownerLabel(lead.ownerUid)}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
+                    <TableCell className="whitespace-normal break-all font-mono text-xs font-medium lg:whitespace-nowrap lg:break-normal">
+                      {lead.label}
+                    </TableCell>
+                    <TableCell className="hidden text-sm lg:table-cell">{ownerLabel(lead.ownerUid)}</TableCell>
+                    <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
                       {lead.segment || '—'}
                     </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
+                    <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
                       {lead.nationality || '—'}
                     </TableCell>
                     <TableCell className="text-sm">

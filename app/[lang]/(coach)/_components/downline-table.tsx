@@ -27,6 +27,11 @@ import {
 } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { Paginator, usePagination } from '../../_components/paginator'
+import {
+  journeyStageLabel,
+  journeyCheckpointLabel,
+  type JourneyTranslator,
+} from '../../_components/journey-label'
 
 export interface AgentRow {
   id: string
@@ -46,6 +51,7 @@ interface DownlineTableProps {
 
 export function DownlineTable({ agents }: DownlineTableProps) {
   const t = useTranslations('dashboard')
+  const tj = useTranslations('journey') as unknown as JourneyTranslator
   const { page, setPage, pageItems, pageCount } = usePagination(agents)
 
   if (agents.length === 0) {
@@ -62,9 +68,9 @@ export function DownlineTable({ agents }: DownlineTableProps) {
           <TableRow>
             <TableHead>{t('colAgent')}</TableHead>
             <TableHead>{t('colStage')}</TableHead>
-            <TableHead>{t('colCheckpoint')}</TableHead>
-            <TableHead>{t('colDays')}</TableHead>
-            <TableHead>{t('colVelocity')}</TableHead>
+            <TableHead className="hidden lg:table-cell">{t('colCheckpoint')}</TableHead>
+            <TableHead className="hidden lg:table-cell">{t('colDays')}</TableHead>
+            <TableHead className="hidden lg:table-cell">{t('colVelocity')}</TableHead>
             <TableHead>{t('colStatus')}</TableHead>
           </TableRow>
         </TableHeader>
@@ -72,17 +78,29 @@ export function DownlineTable({ agents }: DownlineTableProps) {
           {pageItems.map((agent) => (
             <TableRow key={agent.id}>
               {/* Email when resolvable; truncated UID is the fallback. */}
-              <TableCell className={agent.email ? 'text-sm' : 'font-mono text-xs'}>
+              <TableCell
+                className={`${agent.email ? 'text-sm' : 'font-mono text-xs'} whitespace-normal break-all`}
+              >
                 {agent.email ?? `${agent.id.slice(0, 8)}…`}
               </TableCell>
               <TableCell>
                 <Badge variant={stageBadgeVariant(agent.journeyStage)}>
-                  {agent.journeyStage}
+                  {journeyStageLabel(tj, agent.journeyStage)}
                 </Badge>
+                {/* The Checkpoint column is hidden below md; keep it under the stage. */}
+                <p className="mt-1 whitespace-normal text-xs text-muted-foreground lg:hidden">
+                  {journeyCheckpointLabel(tj, agent.currentCheckpoint)}
+                </p>
               </TableCell>
-              <TableCell className="text-sm">{agent.currentCheckpoint}</TableCell>
-              <TableCell className="text-sm">{agent.daysInJourney}d</TableCell>
-              <TableCell className="text-sm">#{agent.velocity}</TableCell>
+              <TableCell className="hidden text-sm lg:table-cell">
+                {journeyCheckpointLabel(tj, agent.currentCheckpoint)}
+              </TableCell>
+              <TableCell className="hidden text-sm lg:table-cell">
+                {t('daysValue', { n: agent.daysInJourney })}
+              </TableCell>
+              <TableCell className="hidden text-sm lg:table-cell">
+                {agent.velocity > 0 ? t('stepValue', { n: agent.velocity }) : '—'}
+              </TableCell>
               <TableCell>
                 {agent.hasOpenStall ? (
                   <Badge variant="destructive">{t('stalledBadge')}</Badge>

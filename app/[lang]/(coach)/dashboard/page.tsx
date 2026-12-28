@@ -185,7 +185,7 @@ export default async function CoachDashboardPage({ params }: PageProps) {
         </p>
       </div>
 
-      <div className="grid gap-8">
+      <div className="grid grid-cols-1 gap-8">
         {/* CDASH-01: Downline list */}
         <section>
           <h2 className="mb-4 text-lg font-semibold">{t('downlineTitle')}</h2>

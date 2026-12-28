@@ -114,7 +114,7 @@ export function CoachReassign({ agents, coaches, lang: _lang }: CoachReassignPro
         <div className="space-y-2">
           <p className="text-sm font-medium">{t('agentLabel')}</p>
           <Select value={selectedAgent} onValueChange={setSelectedAgent}>
-            <SelectTrigger className="w-72">
+            <SelectTrigger className="w-full sm:w-72">
               <SelectValue placeholder={t('agentPlaceholder')} />
             </SelectTrigger>
             <SelectContent>
@@ -131,7 +131,7 @@ export function CoachReassign({ agents, coaches, lang: _lang }: CoachReassignPro
         <div className="space-y-2">
           <p className="text-sm font-medium">{t('coachLabel')}</p>
           <Select value={selectedCoach} onValueChange={setSelectedCoach}>
-            <SelectTrigger className="w-72">
+            <SelectTrigger className="w-full sm:w-72">
               <SelectValue placeholder={t('coachPlaceholder')} />
             </SelectTrigger>
             <SelectContent>

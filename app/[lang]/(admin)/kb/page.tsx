@@ -24,6 +24,7 @@ import { redirect } from 'next/navigation'
 import { getTranslations } from 'next-intl/server'
 import { requireUser, UnauthorizedError } from '@/src/firebase/auth'
 import { listDocs } from '@/src/kb/crud'
+import { AddPanel } from '../../_components/add-panel'
 import { KbDocForm } from './kb-doc-form'
 import { KbDocList, type SerializedKbDocWithId } from './kb-doc-list'
 
@@ -107,16 +108,15 @@ export default async function KbAdminPage({ params }: PageProps) {
       {/* Header */}
       <div className="mb-8">
         <h1 className="text-2xl font-bold tracking-tight">{t('title')}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Manage the D2 Knowledge Base documents. Documents are chunked and indexed for RAG
-          retrieval by the AI agents.
-        </p>
+        <p className="mt-1 text-sm text-muted-foreground">{t('subtitle')}</p>
       </div>
 
-      {/* Create form */}
+      {/* Create form — collapsed behind a button so the list stays on screen (U2). The form
+          carries its own "Add document" heading, so none is repeated here. */}
       <div className="mb-10">
-        <h2 className="mb-4 text-lg font-semibold">{t('addDocument')}</h2>
-        <KbDocForm />
+        <AddPanel label={t('addDocument')} cancelLabel={t('cancel')}>
+          <KbDocForm />
+        </AddPanel>
       </div>
 
       {/* Existing documents list */}

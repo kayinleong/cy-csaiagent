@@ -33,6 +33,11 @@ import {
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Paginator, usePagination } from '../../_components/paginator'
 import {
+  stallReasonBadge,
+  stallReasonExplanation,
+  type LabelTranslator,
+} from './dashboard-labels'
+import {
   resolveStall,
   getAgentChatHistory,
   type ChatHistoryMessage,
@@ -86,11 +91,9 @@ export function StallInbox({ stalls: initialStalls }: StallInboxProps) {
     }
   }
 
-  function reasonLabel(reason: string): string {
-    if (reason === 'kb_miss') return t('reasonKbMiss')
-    if (reason === 'stall') return t('reasonStall')
-    return reason
-  }
+  // The full explanation of each reason is stated once above the list, not on every row.
+  const tl = t as unknown as LabelTranslator
+  const reasons = Array.from(new Set(stalls.map((s) => s.reason)))
 
   if (stalls.length === 0) {
     return <p className="text-sm text-muted-foreground">{t('noStalls')}</p>
@@ -98,13 +101,19 @@ export function StallInbox({ stalls: initialStalls }: StallInboxProps) {
 
   return (
     <>
+      <ul className="mb-3 space-y-1 text-sm text-muted-foreground">
+        {reasons.map((reason) => (
+          <li key={reason}>{stallReasonExplanation(tl, reason)}</li>
+        ))}
+      </ul>
+
       <div className="space-y-3">
         {pageItems.map((stall) => (
           <Card key={stall.id}>
-            <CardContent className="flex items-start justify-between gap-4 py-4">
-              <div className="space-y-1.5">
+            <CardContent className="flex flex-wrap items-start justify-between gap-3 py-4">
+              <div className="min-w-0 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="destructive">{stall.reason}</Badge>
+                  <Badge variant="destructive">{stallReasonBadge(tl, stall.reason)}</Badge>
                   <span className="font-mono text-xs text-muted-foreground">
                     {t('agentRef')}: {stall.agentUid.slice(0, 8)}…
                   </span>
@@ -112,7 +121,6 @@ export function StallInbox({ stalls: initialStalls }: StallInboxProps) {
                     · {t('openedAt')} {formatRelativeTime(stall.openedAt)}
                   </span>
                 </div>
-                <p className="text-sm">{reasonLabel(stall.reason)}</p>
               </div>
               <div className="flex shrink-0 gap-2">
                 <Button

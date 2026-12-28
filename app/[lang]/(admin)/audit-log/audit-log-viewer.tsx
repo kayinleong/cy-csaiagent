@@ -20,7 +20,7 @@
  */
 
 import { useState, useTransition } from 'react'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 import { toast } from 'sonner'
 import {
   Table,
@@ -47,6 +47,7 @@ import {
   EmptyDescription,
 } from '@/components/ui/empty'
 import { listAuditLogs, type AuditLogRow, type AuditLogFilter } from './actions'
+import { actionLabelKey, auditTimeIso, formatAuditTime, targetLabelKey } from './labels'
 
 interface AuditLogViewerProps {
   initialRows: AuditLogRow[]
@@ -67,6 +68,19 @@ const ACTION_OPTIONS = [
 
 export function AuditLogViewer({ initialRows }: AuditLogViewerProps) {
   const t = useTranslations('adminAuditLog')
+  const locale = useLocale()
+
+  /** Readable action label; an action we have no label for shows its raw key. */
+  function actionLabel(action: string): string {
+    const key = actionLabelKey(action)
+    return key ? t(`actionLabels.${key}` as Parameters<typeof t>[0]) : action
+  }
+
+  /** Readable target label (the collection); an unknown one shows the raw reference. */
+  function targetLabel(targetRef: string): string {
+    const key = targetLabelKey(targetRef)
+    return key ? t(`targetLabels.${key}` as Parameters<typeof t>[0]) : targetRef
+  }
 
   const [rows, setRows] = useState<AuditLogRow[]>(initialRows)
   const [action, setAction] = useState<string>('all')
@@ -109,11 +123,6 @@ export function AuditLogViewer({ initialRows }: AuditLogViewerProps) {
     })
   }
 
-  function formatTs(ts: number | null): string {
-    if (ts == null) return '—'
-    return new Date(ts).toISOString()
-  }
-
   return (
     <div className="space-y-6">
       {/* Filter toolbar */}
@@ -121,13 +130,13 @@ export function AuditLogViewer({ initialRows }: AuditLogViewerProps) {
         <div className="space-y-1">
           <Label htmlFor="filter-action">{t('filterAction')}</Label>
           <Select value={action} onValueChange={setAction}>
-            <SelectTrigger id="filter-action">
+            <SelectTrigger id="filter-action" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {ACTION_OPTIONS.map((opt) => (
                 <SelectItem key={opt} value={opt}>
-                  {opt === 'all' ? t('filterActionAll') : opt}
+                  {opt === 'all' ? t('filterActionAll') : actionLabel(opt)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -181,25 +190,45 @@ export function AuditLogViewer({ initialRows }: AuditLogViewerProps) {
               <TableRow>
                 <TableHead>{t('colTime')}</TableHead>
                 <TableHead>{t('colAction')}</TableHead>
-                <TableHead>{t('colActor')}</TableHead>
-                <TableHead>{t('colTarget')}</TableHead>
+                <TableHead className="hidden lg:table-cell">{t('colActor')}</TableHead>
+                <TableHead className="hidden lg:table-cell">{t('colTarget')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                    {formatTs(row.ts)}
-                  </TableCell>
-                  <TableCell className="text-sm">{row.action}</TableCell>
-                  <TableCell className="text-sm" title={row.actorUid}>
-                    {row.actorEmail ?? (
-                      <span className="font-mono">{row.actorUid}</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="font-mono text-sm">{row.targetRef ?? '—'}</TableCell>
-                </TableRow>
-              ))}
+              {rows.map((row) => {
+                const actor = row.actorEmail ?? row.actorUid
+                return (
+                  <TableRow key={row.id}>
+                    {/* The exact ISO value stays in the title for anyone who needs it. */}
+                    <TableCell
+                      className="text-xs text-muted-foreground md:text-sm"
+                      title={auditTimeIso(row.ts)}
+                    >
+                      {formatAuditTime(row.ts, locale)}
+                    </TableCell>
+                    {/* Below md the actor moves under the action, so the row still says who did what. */}
+                    <TableCell className="whitespace-normal text-sm">
+                      <span title={row.action}>{actionLabel(row.action)}</span>
+                      <span
+                        className={`mt-0.5 block break-all text-xs text-muted-foreground lg:hidden ${row.actorEmail ? '' : 'font-mono'}`}
+                      >
+                        {actor || '—'}
+                      </span>
+                    </TableCell>
+                    <TableCell className="hidden text-sm lg:table-cell" title={row.actorUid}>
+                      {row.actorEmail ?? (
+                        <span className="font-mono">{row.actorUid}</span>
+                      )}
+                    </TableCell>
+                    <TableCell
+                      className="hidden text-sm lg:table-cell"
+                      title={row.targetRef ?? undefined}
+                    >
+                      {row.targetRef ? targetLabel(row.targetRef) : '—'}
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
             </TableBody>
           </Table>
 

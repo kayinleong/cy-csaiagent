@@ -64,25 +64,31 @@ export function AgentList({ agents, lang }: AgentListProps) {
           <TableRow>
             <TableHead>{t('colAgent')}</TableHead>
             <TableHead>{t('colStage')}</TableHead>
-            <TableHead>{t('colCheckpoint')}</TableHead>
+            <TableHead className="hidden lg:table-cell">{t('colCheckpoint')}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {pageItems.map((agent) => (
             <TableRow key={agent.id} className="hover:bg-muted/50">
-              <TableCell>
+              <TableCell className="whitespace-normal">
                 {/* Deep-link to the read-only [uid] profile drill-in (NAV-01). */}
                 <Link
                   href={`/${lang}/agents/${agent.id}`}
-                  className={`${agent.email ? 'text-sm' : 'font-mono text-xs'} font-medium text-foreground underline underline-offset-4 hover:opacity-70`}
+                  className={`${agent.email ? 'text-sm' : 'font-mono text-xs'} break-all font-medium text-foreground underline underline-offset-4 hover:opacity-70`}
                 >
                   {agent.email ?? `${agent.id.slice(0, 8)}…`}
                 </Link>
               </TableCell>
               <TableCell>
                 <Badge variant="secondary">{journeyStageLabel(tj, agent.journeyStage)}</Badge>
+                {/* The Checkpoint column is hidden below md; keep it under the stage. */}
+                <p className="mt-1 whitespace-normal text-xs text-muted-foreground lg:hidden">
+                  {journeyCheckpointLabel(tj, agent.currentCheckpoint)}
+                </p>
               </TableCell>
-              <TableCell className="text-sm">{journeyCheckpointLabel(tj, agent.currentCheckpoint)}</TableCell>
+              <TableCell className="hidden text-sm lg:table-cell">
+                {journeyCheckpointLabel(tj, agent.currentCheckpoint)}
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>

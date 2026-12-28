@@ -20,6 +20,9 @@
  *   - T-02-24: admin gate on Server Action (assertAdmin in crud)
  *   - T-02-25: publish/unpublish flips chunk status via 02-02 backend
  *   - ADMIN-01/03: Derek sees all docs with status/version/lang/pillar
+ *   - quick-kayinleong-115: title search (U1) filters the WHOLE list before it is paginated and
+ *     combines with the pillar filter and the superseded toggle; status shows as a label (U4);
+ *     Lang / Used by / Version drop below `md` so title, status and actions fit a phone (R4).
  *   - ADMIN-05 (04-09): pillar filter (All / Coach / Reply) over the fetched docs;
  *     Reply tab + zero Reply SOPs → kb.noReplySops empty state. Client-side filter
  *     on d.data.pillar — same useState pattern as the showSuperseded toggle. (D-10)
@@ -41,6 +44,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
 import { PublishToggle } from './publish-toggle'
 import {
   deleteKbDocAction,
@@ -48,6 +52,7 @@ import {
   copyKbDocsToPillarAction,
 } from './actions'
 import { Paginator, usePagination } from '../../_components/paginator'
+import { filterBySearch } from '../../_lib/list-search'
 import type { KbDocDoc } from '@/src/firebase/collections'
 
 // ─── Client-serializable KB doc ─────────────────────────────────────────────────
@@ -71,14 +76,15 @@ export interface SerializedKbDocWithId {
 type DocStatus = 'published' | 'unpublished' | 'superseded' | undefined
 
 function StatusBadge({ status }: { status: DocStatus }) {
+  const t = useTranslations('kb')
   if (status === 'published') {
-    return <Badge variant="default">published</Badge>
+    return <Badge variant="default">{t('statusPublished')}</Badge>
   }
   if (status === 'superseded') {
-    return <Badge variant="secondary">superseded</Badge>
+    return <Badge variant="secondary">{t('statusSuperseded')}</Badge>
   }
-  // unpublished or undefined (legacy docs without status)
-  return <Badge variant="outline">unpublished</Badge>
+  // unpublished or undefined (legacy docs without status) — a draft, in an admin's words
+  return <Badge variant="outline">{t('statusDraft')}</Badge>
 }
 
 // ─── Lang / pillar display helpers ────────────────────────────────────────────
@@ -110,6 +116,7 @@ export function KbDocList({ docs, lang }: KbDocListProps) {
   const [showSuperseded, setShowSuperseded] = useState(false)
   // Same useState filter shape as showSuperseded — client-side over the fetched docs.
   const [pillarFilter, setPillarFilter] = useState<PillarFilter>('all')
+  const [query, setQuery] = useState('')
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
   // Bulk re-pillar (quick-kayinleong-064). Selection is by id and survives paging, so
@@ -117,17 +124,20 @@ export function KbDocList({ docs, lang }: KbDocListProps) {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState<{ done: number; total: number; mode: 'move' | 'copy' } | null>(null)
 
-  // Apply the pillar filter first (ADMIN-05), then the superseded toggle.
+  // Apply the pillar filter first (ADMIN-05), then the title search (U1), then the superseded
+  // toggle — all BEFORE pagination, so a search matches every document and not just the page.
   const pillarFilteredDocs =
     pillarFilter === 'all'
       ? docs
       : docs.filter((d) => d.data.pillar === pillarFilter)
 
-  const visibleDocs = showSuperseded
-    ? pillarFilteredDocs
-    : pillarFilteredDocs.filter((d) => d.data.status !== 'superseded')
+  const searchedDocs = filterBySearch(pillarFilteredDocs, query, (d) => d.data.title)
 
-  const supersededCount = pillarFilteredDocs.filter(
+  const visibleDocs = showSuperseded
+    ? searchedDocs
+    : searchedDocs.filter((d) => d.data.status !== 'superseded')
+
+  const supersededCount = searchedDocs.filter(
     (d) => d.data.status === 'superseded',
   ).length
 
@@ -263,11 +273,26 @@ export function KbDocList({ docs, lang }: KbDocListProps) {
     </Tabs>
   )
 
+  // Title search (U1) — sits with the pillar filter and wraps under it on a phone.
+  const searchBox = (
+    <Input
+      type="search"
+      value={query}
+      onChange={(e) => { setQuery(e.target.value); setPage(1) }}
+      placeholder={t('searchPlaceholder')}
+      aria-label={t('searchPlaceholder')}
+      className="w-full sm:max-w-xs"
+    />
+  )
+
   // Reply tab selected but no Reply SOPs → reuse the existing empty-state pattern.
   if (pillarFilter === 'reply' && pillarFilteredDocs.length === 0) {
     return (
       <div className="space-y-3">
-        {pillarTabs}
+        <div className="flex flex-wrap items-center gap-3">
+          {pillarTabs}
+          {searchBox}
+        </div>
         <p className="text-sm text-muted-foreground">{t('noReplySops')}</p>
       </div>
     )
@@ -275,7 +300,10 @@ export function KbDocList({ docs, lang }: KbDocListProps) {
 
   return (
     <div className="space-y-3">
-      {pillarTabs}
+      <div className="flex flex-wrap items-center gap-3">
+        {pillarTabs}
+        {searchBox}
+      </div>
 
       {/* Superseded filter toggle */}
       {supersededCount > 0 && (
@@ -340,81 +368,89 @@ export function KbDocList({ docs, lang }: KbDocListProps) {
         </div>
       )}
 
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="w-10">
-              {/* Selects the CURRENT page only — the label says so, and selection
-                  accumulates across pages rather than resetting. */}
-              <Checkbox
-                aria-label="Select all on this page"
-                checked={pageAllSelected}
-                onCheckedChange={togglePage}
-              />
-            </TableHead>
-            <TableHead>Title</TableHead>
-            <TableHead>Lang</TableHead>
-            <TableHead>Pillar</TableHead>
-            <TableHead>Version</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Publish</TableHead>
-            <TableHead className="text-right">Actions</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {pageItems.map(({ id, data }) => (
-            <TableRow key={id} data-selected={selected.has(id) ? 'true' : undefined}>
-              <TableCell className="w-10">
+      {query.trim() !== '' && visibleDocs.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t('noMatches')}</p>
+      ) : (
+        <Table className="text-xs md:text-sm">
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-10">
+                {/* Selects the CURRENT page only — the label says so, and selection
+                    accumulates across pages rather than resetting. */}
                 <Checkbox
-                  aria-label={`Select ${data.title}`}
-                  checked={selected.has(id)}
-                  onCheckedChange={() => toggleOne(id)}
+                  aria-label="Select all on this page"
+                  checked={pageAllSelected}
+                  onCheckedChange={togglePage}
                 />
-              </TableCell>
-
-              {/* Title → link to detail page */}
-              <TableCell className="max-w-[240px] truncate font-medium">
-                <Link
-                  href={`/${lang}/kb/${id}`}
-                  className="underline-offset-2 hover:underline"
-                >
-                  {data.title}
-                </Link>
-              </TableCell>
-
-              <TableCell>{LANG_LABEL[data.lang] ?? data.lang}</TableCell>
-              <TableCell>{PILLAR_LABEL[data.pillar] ?? data.pillar}</TableCell>
-              <TableCell>v{data.version ?? 1}</TableCell>
-
-              {/* Status badge */}
-              <TableCell>
-                <StatusBadge status={data.status} />
-              </TableCell>
-
-              {/* Publish toggle */}
-              <TableCell>
-                <PublishToggle
-                  docId={id}
-                  initialStatus={data.status}
-                />
-              </TableCell>
-
-              {/* Delete */}
-              <TableCell className="text-right">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                  disabled={isPending && deletingId === id}
-                  onClick={() => handleDelete(id, data.title)}
-                >
-                  {deletingId === id ? 'Deleting…' : 'Delete'}
-                </Button>
-              </TableCell>
+              </TableHead>
+              <TableHead>Title</TableHead>
+              <TableHead className="hidden lg:table-cell">Lang</TableHead>
+              <TableHead className="hidden lg:table-cell">{t('pillarSelectLabel')}</TableHead>
+              <TableHead className="hidden lg:table-cell">Version</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Publish</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {pageItems.map(({ id, data }) => (
+              <TableRow key={id} data-selected={selected.has(id) ? 'true' : undefined}>
+                <TableCell className="w-10">
+                  <Checkbox
+                    aria-label={`Select ${data.title}`}
+                    checked={selected.has(id)}
+                    onCheckedChange={() => toggleOne(id)}
+                  />
+                </TableCell>
+
+                {/* Title → link to detail page */}
+                <TableCell className="max-w-[6rem] font-medium whitespace-normal [overflow-wrap:anywhere] lg:max-w-[240px] lg:truncate lg:whitespace-nowrap lg:[overflow-wrap:normal]">
+                  <Link
+                    href={`/${lang}/kb/${id}`}
+                    className="underline-offset-2 hover:underline"
+                  >
+                    {data.title}
+                  </Link>
+                </TableCell>
+
+                <TableCell className="hidden lg:table-cell">
+                  {LANG_LABEL[data.lang] ?? data.lang}
+                </TableCell>
+                <TableCell className="hidden lg:table-cell">
+                  {PILLAR_LABEL[data.pillar] ?? data.pillar}
+                </TableCell>
+                <TableCell className="hidden lg:table-cell">v{data.version ?? 1}</TableCell>
+
+                {/* Status badge */}
+                <TableCell>
+                  <StatusBadge status={data.status} />
+                </TableCell>
+
+                {/* Publish toggle */}
+                <TableCell>
+                  <PublishToggle
+                    docId={id}
+                    initialStatus={data.status}
+                  />
+                </TableCell>
+
+                {/* Delete */}
+                <TableCell className="text-right">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    disabled={isPending && deletingId === id}
+                    onClick={() => handleDelete(id, data.title)}
+                  >
+                    {deletingId === id ? 'Deleting…' : 'Delete'}
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
 
       <Paginator page={page} pageCount={pageCount} onPageChange={setPage} />
     </div>

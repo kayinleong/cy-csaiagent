@@ -165,9 +165,9 @@ export function FlagQueue({ initialFlags, lang, isAdmin }: FlagQueueProps) {
         <TableHeader>
           <TableRow>
             <TableHead>{t('colConversation')}</TableHead>
-            <TableHead>{t('colReason')}</TableHead>
-            <TableHead>{t('colStatus')}</TableHead>
-            <TableHead>{t('colFlaggedAt')}</TableHead>
+            <TableHead className="hidden lg:table-cell">{t('colReason')}</TableHead>
+            <TableHead className="hidden lg:table-cell">{t('colStatus')}</TableHead>
+            <TableHead className="hidden lg:table-cell">{t('colFlaggedAt')}</TableHead>
             <TableHead className="text-right">{t('colActions')}</TableHead>
           </TableRow>
         </TableHeader>
@@ -188,9 +188,24 @@ export function FlagQueue({ initialFlags, lang, isAdmin }: FlagQueueProps) {
                     <span>{label}</span>
                   )
                 })()}
+                {/* Below md the Reason / Status / Flagged columns are hidden, so the row
+                    keeps its status and reason under the conversation id. */}
+                <div className="mt-1.5 flex flex-col items-start gap-1 font-sans lg:hidden">
+                  <Badge
+                    variant={statusBadgeVariant(flag.status)}
+                    className={flag.status === 'dismissed' ? 'text-muted-foreground' : undefined}
+                  >
+                    {t(`status_${flag.status}`)}
+                  </Badge>
+                  <span className="line-clamp-2 whitespace-normal break-words text-sm">
+                    {flag.reason}
+                  </span>
+                </div>
               </TableCell>
-              <TableCell className="max-w-xs truncate text-sm">{flag.reason}</TableCell>
-              <TableCell>
+              <TableCell className="hidden max-w-xs truncate text-sm lg:table-cell">
+                {flag.reason}
+              </TableCell>
+              <TableCell className="hidden lg:table-cell">
                 <Badge
                   variant={statusBadgeVariant(flag.status)}
                   className={flag.status === 'dismissed' ? 'text-muted-foreground' : undefined}
@@ -198,12 +213,12 @@ export function FlagQueue({ initialFlags, lang, isAdmin }: FlagQueueProps) {
                   {t(`status_${flag.status}`)}
                 </Badge>
               </TableCell>
-              <TableCell className="text-xs text-muted-foreground">
+              <TableCell className="hidden text-xs text-muted-foreground lg:table-cell">
                 {formatDate(flag.createdAt)}
               </TableCell>
               <TableCell className="text-right">
                 {flag.status === 'open' ? (
-                  <div className="flex justify-end gap-2">
+                  <div className="flex flex-col items-end gap-2 md:flex-row md:justify-end">
                     <Button
                       size="sm"
                       variant="secondary"

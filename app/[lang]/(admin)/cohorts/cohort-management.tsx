@@ -258,23 +258,25 @@ export function CohortManagement({
             <TableHeader>
               <TableRow>
                 <TableHead>{t('colName')}</TableHead>
-                <TableHead>{t('colDescription')}</TableHead>
+                <TableHead className="hidden lg:table-cell">{t('colDescription')}</TableHead>
                 <TableHead className="w-20 text-right">{t('colMembers')}</TableHead>
-                <TableHead className="w-64 text-right">{t('colActions')}</TableHead>
+                <TableHead className="text-right lg:w-64">{t('colActions')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {pageItems.map((cohort) => (
                 <TableRow key={cohort.id}>
-                  <TableCell className="text-sm font-medium">{cohort.name}</TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
+                  <TableCell className="whitespace-normal text-sm font-medium">{cohort.name}</TableCell>
+                  <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
                     {cohort.description || '—'}
                   </TableCell>
                   <TableCell className="text-right text-sm tabular-nums">
                     {memberCount(cohort.id)}
                   </TableCell>
                   <TableCell className="text-right">
-                    <div className="flex justify-end gap-2">
+                    {/* quick-kayinleong-115 (R4): the three actions wrap on a phone instead of
+                        pushing Edit and Delete out of the table's box. */}
+                    <div className="flex flex-wrap justify-end gap-2">
                       <Button
                         variant="outline"
                         size="sm"

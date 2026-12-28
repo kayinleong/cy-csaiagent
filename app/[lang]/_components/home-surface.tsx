@@ -147,7 +147,8 @@ export function HomeSurface({
         </Alert>
       )}
 
-      <div className="grid gap-8">
+      {/* grid-cols-[minmax(0,1fr)]: keeps the single track from growing past the viewport on phones. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
         {/* ── Section A — Key Metrics (KPI grid; em-dash when empty) ─────── */}
         {blocks.keyMetrics && (
           <section>
@@ -240,7 +241,7 @@ export function HomeSurface({
                   key={action.href}
                   asChild
                   variant="outline"
-                  className="h-auto justify-start py-4"
+                  className="h-auto justify-start whitespace-normal py-4 text-left"
                 >
                   <Link href={action.href}>
                     {`Open ${action.label}`}

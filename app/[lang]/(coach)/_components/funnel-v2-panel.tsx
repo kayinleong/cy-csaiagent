@@ -33,6 +33,10 @@
  */
 
 import { useTranslations } from 'next-intl'
+import {
+  journeyStageLabel,
+  type JourneyTranslator,
+} from '../../_components/journey-label'
 import { LazyBarChart, CHART_PRIMARY } from '../../_components/charts/lazy-chart'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 
@@ -60,6 +64,7 @@ export function FunnelV2Panel({
 }: FunnelV2PanelProps) {
   const t = useTranslations('dashboard.v2')
   const tDash = useTranslations('dashboard')
+  const tj = useTranslations('journey') as unknown as JourneyTranslator
 
   const hasData = totalAgents > 0
 
@@ -72,12 +77,11 @@ export function FunnelV2Panel({
     scope === 'org' ? tDash('viewingAll') : tDash('viewingDownline')
 
   return (
-    <div className="grid gap-6 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
       {/* ── Full funnel BarChart ─────────────────────────────────────────── */}
       <Card>
         <CardHeader>
-          <h3 className="text-base font-semibold">{t('funnelTitle')}</h3>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             {t('funnelSubtitle')} · {scopeLabel}
           </p>
         </CardHeader>
@@ -88,7 +92,7 @@ export function FunnelV2Panel({
             </p>
           ) : (
             <LazyBarChart
-              data={stages}
+              data={stages.map((s) => ({ ...s, stage: journeyStageLabel(tj, s.stage) }))}
               xKey="stage"
               series={[{ dataKey: 'count', color: CHART_PRIMARY }]}
             />
@@ -97,7 +101,7 @@ export function FunnelV2Panel({
       </Card>
 
       {/* ── Ramp KPI stat card ────────────────────────────────────────────── */}
-      <div className="grid gap-6 content-start">
+      <div className="grid grid-cols-1 content-start gap-6">
         {/* Avg days to productive */}
         <Card>
           <CardHeader>

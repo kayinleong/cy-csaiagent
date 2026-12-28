@@ -105,14 +105,14 @@ export default async function AgentProfilePage({ params }: PageProps) {
   return (
     <div className="container mx-auto max-w-4xl px-4 py-8">
       {/* Header — email when resolvable; truncated UID is the fallback. */}
-      <div className="mb-8 flex items-start justify-between gap-4">
-        <div>
+      <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
           <h1
-            className={`text-2xl font-semibold tracking-tight ${email ? '' : 'font-mono'}`}
+            className={`break-all text-2xl font-semibold tracking-tight ${email ? '' : 'font-mono'}`}
           >
             {email ?? `${profile.id.slice(0, 8)}…`}
           </h1>
-          <div className="mt-2 flex items-center gap-2">
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <Badge variant="secondary">{journeyStageLabel(tj, stage)}</Badge>
             <span className="text-sm text-muted-foreground">{journeyCheckpointLabel(tj, checkpoint)}</span>
           </div>
@@ -122,7 +122,7 @@ export default async function AgentProfilePage({ params }: PageProps) {
       </div>
 
       {/* Metric tiles (mirror usage-dashboard.tsx rhythm: text-2xl numerals in gap-6) */}
-      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardContent className="pt-6">
             <p className="text-xs text-muted-foreground">{t('tileDaysToClose')}</p>
@@ -155,7 +155,7 @@ export default async function AgentProfilePage({ params }: PageProps) {
       <Separator className="my-8" />
 
       {/* Usage summary (counts only — no PII) */}
-      <div className="grid gap-6 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
         <Card>
           <CardContent className="pt-6">
             <p className="text-xs text-muted-foreground">{t('tileTotalTokens')}</p>

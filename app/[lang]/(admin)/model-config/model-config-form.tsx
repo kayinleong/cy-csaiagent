@@ -158,7 +158,10 @@ export function ModelConfigForm({ initialRows }: ModelConfigFormProps) {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
-                <Label htmlFor={`model-${pillar}`}>{t('newValueLabel')}</Label>
+                {/* U9: the pillar is part of the label, so five inputs are not announced as five identical fields. */}
+                <Label htmlFor={`model-${pillar}`}>
+                  {t('newValueLabel', { pillar: t(`pillar.${pillar}`) })}
+                </Label>
                 <Input
                   id={`model-${pillar}`}
                   className="font-mono text-sm"

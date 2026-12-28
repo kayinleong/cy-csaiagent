@@ -72,8 +72,7 @@ export function KnowledgeGapAggPanel({ gapsByTopic, scope }: KnowledgeGapAggPane
   return (
     <Card>
       <CardHeader>
-        <h3 className="text-base font-semibold">{t('gapAggTitle')}</h3>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           {t('gapAggSubtitle')} · {scopeLabel}
         </p>
       </CardHeader>
@@ -88,9 +87,9 @@ export function KnowledgeGapAggPanel({ gapsByTopic, scope }: KnowledgeGapAggPane
             onValueChange={(v) => setPillarFilter(v as PillarFilter)}
           >
             <TabsList className="mb-4">
-              <TabsTrigger value="all">{t('gapByPillar')}</TabsTrigger>
-              <TabsTrigger value="coach">Coach</TabsTrigger>
-              <TabsTrigger value="reply">Reply</TabsTrigger>
+              <TabsTrigger value="all">{t('gapAll')}</TabsTrigger>
+              <TabsTrigger value="coach">{tDash('pillar.coach')}</TabsTrigger>
+              <TabsTrigger value="reply">{tDash('pillar.reply')}</TabsTrigger>
             </TabsList>
 
             {PILLARS.map((p) => (

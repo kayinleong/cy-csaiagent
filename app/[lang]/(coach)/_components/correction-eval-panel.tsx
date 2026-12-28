@@ -78,12 +78,11 @@ export function CorrectionEvalPanel({ corrections, evalTrend }: CorrectionEvalPa
   const hasEvalTrend = evalTrend.length > 0
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       {/* ── Recent corrections Table ────────────────────────────────────── */}
       <Card>
         <CardHeader>
-          <h3 className="text-base font-semibold">{t('correctionEvalTitle')}</h3>
-          <p className="text-xs text-muted-foreground">{t('correctionEvalSubtitle')}</p>
+          <p className="text-sm text-muted-foreground">{t('correctionEvalSubtitle')}</p>
         </CardHeader>
         <CardContent>
           {!hasCorrections ? (

@@ -28,10 +28,12 @@ import {
 } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { ProjectForm } from './project-form'
 import { CollateralForm } from './collateral-form'
 import { hideProjectAction, unhideProjectAction } from './actions'
 import { Paginator, usePagination } from '../../_components/paginator'
+import { filterBySearch } from '../../_lib/list-search'
 import type { ClientProjectData } from './serialize-project'
 
 // ─── Client-serializable project ────────────────────────────────────────────────
@@ -51,9 +53,10 @@ export interface SerializableProjectWithId {
 // ─── Status badge helper ──────────────────────────────────────────────────────
 
 function StatusBadge({ status }: { status: 'active' | 'sold_out' | 'hidden' | undefined }) {
-  if (status === 'active') return <Badge variant="default">active</Badge>
-  if (status === 'sold_out') return <Badge variant="secondary">sold out</Badge>
-  return <Badge variant="outline">hidden</Badge>
+  const t = useTranslations('inventory')
+  if (status === 'active') return <Badge variant="default">{t('statusActive')}</Badge>
+  if (status === 'sold_out') return <Badge variant="secondary">{t('statusSoldOut')}</Badge>
+  return <Badge variant="outline">{t('statusHidden')}</Badge>
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -69,7 +72,10 @@ export function ProjectList({ projects, lang: _lang }: ProjectListProps) {
   const [collateralProjectId, setCollateralProjectId] = useState<string | null>(null)
   const [hidingId, setHidingId] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
-  const { page, setPage, pageItems, pageCount } = usePagination(projects)
+  const [query, setQuery] = useState('')
+  // Name search (U3): filter the WHOLE list first, then paginate the matches.
+  const matchedProjects = filterBySearch(projects, query, (p) => p.data.name)
+  const { page, setPage, pageItems, pageCount } = usePagination(matchedProjects)
 
   function handleHideToggle(projectId: string, currentStatus: string) {
     setHidingId(projectId)
@@ -95,83 +101,107 @@ export function ProjectList({ projects, lang: _lang }: ProjectListProps) {
 
   return (
     <div className="space-y-4">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t('colName')}</TableHead>
-            <TableHead>{t('colStatus')}</TableHead>
-            <TableHead>{t('colPrice')}</TableHead>
-            <TableHead>{t('colTenure')}</TableHead>
-            <TableHead>{t('colBedrooms')}</TableHead>
-            <TableHead>{t('colLocation')}</TableHead>
-            <TableHead className="text-right">{t('colActions')}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {pageItems.map(({ id, data }) => (
-            <TableRow key={id}>
-              <TableCell className="max-w-[200px] truncate font-medium">{data.name}</TableCell>
+      <Input
+        type="search"
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value)
+          setPage(1)
+        }}
+        placeholder={t('searchPlaceholder')}
+        aria-label={t('searchPlaceholder')}
+        className="w-full sm:max-w-xs"
+      />
 
-              <TableCell>
-                <StatusBadge status={data.status} />
-              </TableCell>
-
-              <TableCell>RM {data.priceValue.toLocaleString()}</TableCell>
-              <TableCell>{data.tenure}</TableCell>
-              <TableCell>{data.bedrooms}</TableCell>
-
-              <TableCell className="max-w-[160px] truncate text-sm text-muted-foreground">
-                {data.locationText}
-              </TableCell>
-
-              <TableCell className="text-right">
-                <div className="flex items-center justify-end gap-1">
-                  {/* Edit affordance */}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() =>
-                      setEditingId((prev) => (prev === id ? null : id))
-                    }
-                  >
-                    {t('actionEdit')}
-                  </Button>
-
-                  {/* Collateral affordance */}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() =>
-                      setCollateralProjectId((prev) => (prev === id ? null : id))
-                    }
-                  >
-                    {t('collateralSection')}
-                  </Button>
-
-                  {/* Hide / Unhide */}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className={
-                      data.status !== 'hidden'
-                        ? 'text-destructive hover:bg-destructive/10 hover:text-destructive'
-                        : ''
-                    }
-                    disabled={isPending && hidingId === id}
-                    onClick={() => handleHideToggle(id, data.status)}
-                  >
-                    {hidingId === id
-                      ? t('hiding')
-                      : data.status === 'hidden'
-                        ? t('actionUnhide')
-                        : t('actionHide')}
-                  </Button>
-                </div>
-              </TableCell>
+      {matchedProjects.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t('noMatches')}</p>
+      ) : (
+        <Table className="text-xs md:text-sm">
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t('colName')}</TableHead>
+              <TableHead>{t('colStatus')}</TableHead>
+              <TableHead>{t('colPrice')}</TableHead>
+              <TableHead className="hidden xl:table-cell">{t('colTenure')}</TableHead>
+              <TableHead className="hidden lg:table-cell">{t('colBedrooms')}</TableHead>
+              <TableHead className="hidden lg:table-cell">{t('colLocation')}</TableHead>
+              <TableHead className="text-right">{t('colActions')}</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {pageItems.map(({ id, data }) => (
+              <TableRow key={id}>
+                <TableCell className="max-w-[6rem] font-medium break-words whitespace-normal lg:max-w-[200px] lg:truncate lg:whitespace-nowrap">
+                  {data.name}
+                </TableCell>
+
+                <TableCell>
+                  <StatusBadge status={data.status} />
+                </TableCell>
+
+                <TableCell className="whitespace-normal lg:whitespace-nowrap">
+                  RM {data.priceValue.toLocaleString()}
+                </TableCell>
+                <TableCell className="hidden xl:table-cell">{data.tenure}</TableCell>
+                {/* U5: a bedroom count of 0 (the placeholder a WhatsApp import writes) or a
+                    missing one is "unknown", not "0 bedrooms". */}
+                <TableCell className="hidden lg:table-cell">
+                  {data.bedrooms > 0 ? data.bedrooms : '—'}
+                </TableCell>
+
+                <TableCell className="hidden max-w-[160px] truncate text-sm text-muted-foreground lg:table-cell">
+                  {data.locationText}
+                </TableCell>
+
+                <TableCell className="text-right">
+                  <div className="flex flex-col items-end gap-1 xl:flex-row xl:items-center xl:justify-end">
+                    {/* Edit affordance */}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        setEditingId((prev) => (prev === id ? null : id))
+                      }
+                    >
+                      {t('actionEdit')}
+                    </Button>
+
+                    {/* Collateral affordance */}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        setCollateralProjectId((prev) => (prev === id ? null : id))
+                      }
+                    >
+                      {t('collateralSection')}
+                    </Button>
+
+                    {/* Hide / Unhide */}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className={
+                        data.status !== 'hidden'
+                          ? 'text-destructive hover:bg-destructive/10 hover:text-destructive'
+                          : ''
+                      }
+                      disabled={isPending && hidingId === id}
+                      onClick={() => handleHideToggle(id, data.status)}
+                    >
+                      {hidingId === id
+                        ? t('hiding')
+                        : data.status === 'hidden'
+                          ? t('actionUnhide')
+                          : t('actionHide')}
+                    </Button>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
 
       <Paginator page={page} pageCount={pageCount} onPageChange={setPage} />
 

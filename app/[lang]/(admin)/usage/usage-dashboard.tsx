@@ -82,6 +82,8 @@ export interface TokenByPillarPoint {
 export interface AgentRow {
   uid: string
   shortUid: string
+  /** Resolved server-side from Firebase Auth; null → the table falls back to `shortUid`. */
+  email: string | null
   inputTokens: number
   outputTokens: number
   reads: number
@@ -178,7 +180,9 @@ export function UsageDashboard({
   }
 
   return (
-    <div className="grid gap-8">
+    // grid-cols-[minmax(0,1fr)]: without it the single grid track grows to the widest child and the
+    // whole page scrolls sideways on phones (quick-kayinleong-115, R3).
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
       {/* ── Stale watchdog alert ─────────────────────────────────────────── */}
       {staleWatchdog && latestRollupRelative && (
         <Alert variant="default">
@@ -189,7 +193,7 @@ export function UsageDashboard({
       )}
 
       {/* ── Window selector + subtitle ───────────────────────────────────── */}
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <p className="text-sm text-muted-foreground">
           {hasData ? `${activeAgents} agent(s), ${kNum(totalMsgCount)} messages` : ''}
         </p>
@@ -197,7 +201,7 @@ export function UsageDashboard({
           value={String(windowDays)}
           onValueChange={handleWindowChange}
         >
-          <SelectTrigger className="w-40">
+          <SelectTrigger className="w-full sm:w-40">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -208,7 +212,7 @@ export function UsageDashboard({
       </div>
 
       {/* ── KPI stat tiles ───────────────────────────────────────────────── */}
-      <div className="grid gap-6 grid-cols-2 md:grid-cols-4">
+      <div className="grid gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-4">
         {/* Active agents */}
         <Card>
           <CardHeader>
@@ -248,7 +252,7 @@ export function UsageDashboard({
       {showDaysToClose && (
         <section id="days-to-first-close" className="scroll-mt-8">
           <h2 className="mb-4 text-lg font-semibold">{t('daysToCloseTitle')}</h2>
-          <div className="grid gap-6 grid-cols-2 md:grid-cols-3">
+          <div className="grid gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3">
             <Card>
               <CardHeader>
                 <p className="text-xs text-muted-foreground">{t('daysToCloseAvg')}</p>
@@ -287,7 +291,7 @@ export function UsageDashboard({
       {/* ── Volume trend LineChart ───────────────────────────────────────── */}
       <section>
         <h2 className="mb-4 text-lg font-semibold">{t('volumeTrendTitle')}</h2>
-        <Card>
+        <Card className="min-w-0">
           <CardContent className="pt-4">
             {!hasData ? (
               <p className="py-8 text-center text-sm text-muted-foreground">
@@ -308,7 +312,7 @@ export function UsageDashboard({
       <section>
         <h2 className="mb-4 text-lg font-semibold">{t('tokenSpendTitle')}</h2>
         <div className="grid gap-6 md:grid-cols-2">
-          <Card>
+          <Card className="min-w-0">
             <CardHeader>
               <h3 className="text-base font-semibold">{t('byPillarLabel')}</h3>
             </CardHeader>
@@ -331,7 +335,7 @@ export function UsageDashboard({
           </Card>
 
           {/* Cache hit + read/write KPI tiles */}
-          <div className="grid gap-6 grid-cols-2 content-start">
+          <div className="grid gap-6 grid-cols-1 sm:grid-cols-2 content-start">
             <Card>
               <CardHeader>
                 <p className="text-xs text-muted-foreground">{t('cacheHitLabel')}</p>
@@ -346,7 +350,7 @@ export function UsageDashboard({
                 </span>
               </CardHeader>
             </Card>
-            <Card className="col-span-2">
+            <Card className="sm:col-span-2">
               <CardHeader>
                 <p className="text-xs text-muted-foreground">{t('colTokensIn')} / {t('colTokensOut')}</p>
                 <span className="text-2xl font-bold">
@@ -376,18 +380,23 @@ export function UsageDashboard({
                         <TableHead>{t('colAgent')}</TableHead>
                         <TableHead className="text-right">{t('colTokensIn')}</TableHead>
                         <TableHead className="text-right">{t('colTokensOut')}</TableHead>
-                        <TableHead className="text-right">{t('colReads')}</TableHead>
-                        <TableHead className="text-right">{t('colWrites')}</TableHead>
+                        <TableHead className="hidden text-right lg:table-cell">{t('colReads')}</TableHead>
+                        <TableHead className="hidden text-right lg:table-cell">{t('colWrites')}</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {pageItems.map((row) => (
                         <TableRow key={row.uid}>
-                          <TableCell className="font-mono text-xs">{row.shortUid}</TableCell>
+                          {/* U6: the agent's email; the short uid only when none was found. */}
+                          <TableCell
+                            className={`whitespace-normal break-all lg:whitespace-nowrap lg:break-normal ${row.email ? 'text-sm' : 'font-mono text-xs'}`}
+                          >
+                            {row.email ?? row.shortUid}
+                          </TableCell>
                           <TableCell className="text-right">{kNum(row.inputTokens)}</TableCell>
                           <TableCell className="text-right">{kNum(row.outputTokens)}</TableCell>
-                          <TableCell className="text-right">{kNum(row.reads)}</TableCell>
-                          <TableCell className="text-right">{kNum(row.writes)}</TableCell>
+                          <TableCell className="hidden text-right lg:table-cell">{kNum(row.reads)}</TableCell>
+                          <TableCell className="hidden text-right lg:table-cell">{kNum(row.writes)}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>

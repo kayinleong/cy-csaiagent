@@ -33,9 +33,11 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { getTranslations } from 'next-intl/server'
 import { requireUser, UnauthorizedError } from '@/src/firebase/auth'
+import { adminAuth } from '@/src/firebase/admin'
 import { usageRollupsRef } from '@/src/firebase/collections'
 import { getOrgDaysToFirstClose } from '@/src/dashboard/queries'
 import { dayKey } from '@/src/usage/types'
+import { resolveEmailsByUid, shortUid } from './agent-emails'
 import { UsageDashboard } from './usage-dashboard'
 import type { UsageDashboardProps } from './usage-dashboard'
 
@@ -268,11 +270,20 @@ export default async function UsagePage({ params, searchParams }: PageProps) {
     existing.msgCount += doc.msgCount
     agentMap.set(doc.uid, existing)
   }
+  // quick-kayinleong-115 (U6): show each agent's email, not a truncated uid. Email lives only
+  // in Firebase Auth, so it is resolved here, in chunks (quick-011/012 pattern), and ONLY for
+  // an admin viewer — read-only never receives per-agent rows, so no lookup is made for them.
+  // Never logged; an unresolved agent falls back to the short uid.
+  const emailByUid =
+    user.role === 'admin'
+      ? await resolveEmailsByUid([...agentMap.keys()], (ids) => adminAuth.getUsers(ids))
+      : new Map<string, string>()
   const perAgentRows = Array.from(agentMap.values())
     .sort((a, b) => b.msgCount - a.msgCount)
     .map((row) => ({
       uid: row.uid,
-      shortUid: row.uid.length > 8 ? `…${row.uid.slice(-8)}` : row.uid,
+      shortUid: shortUid(row.uid),
+      email: emailByUid.get(row.uid) ?? null,
       inputTokens: row.inputTokens,
       outputTokens: row.outputTokens,
       reads: row.reads,

@@ -97,17 +97,12 @@ export function ReplyQualityPanel({
   const hasData = perSop.length > 0
 
   return (
-    <div className="grid gap-6">
-      {/* Header / scope subtitle */}
-      <Card>
-        <CardHeader>
-          <h3 className="text-base font-semibold">{t('replyQuality.title')}</h3>
-          <p className="text-xs text-muted-foreground">{scopeLabel}</p>
-        </CardHeader>
-      </Card>
+    <div className="grid grid-cols-1 gap-6">
+      {/* Scope subtitle — the section heading (page.tsx) already carries the title. */}
+      <p className="text-sm text-muted-foreground">{scopeLabel}</p>
 
       {/* Charts: edit-rate trend + top-edited SOPs */}
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         {/* Edit-rate per SOP (trend DOWN good) */}
         <Card>
           <CardHeader>
@@ -155,7 +150,7 @@ export function ReplyQualityPanel({
       </div>
 
       {/* Scalar KPI stat cards */}
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <Card>
           <CardHeader>
             <p className="text-xs text-muted-foreground">

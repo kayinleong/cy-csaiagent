@@ -30,7 +30,10 @@ export function ConsoleShell({ role, lang, children }: ConsoleShellProps) {
     <TooltipProvider>
       <SidebarProvider>
         <AppSidebar role={role} lang={lang} />
-        <SidebarInset>
+        {/* quick-kayinleong-115 (R5): `min-w-0` lets the content column shrink beside the
+            sidebar. Without it a flex item never gets narrower than its widest child, so one
+            wide table pushed the whole page sideways at tablet widths. */}
+        <SidebarInset className="min-w-0">
           <header className="flex h-12 items-center gap-2 border-b px-4 md:hidden">
             <SidebarTrigger />
           </header>

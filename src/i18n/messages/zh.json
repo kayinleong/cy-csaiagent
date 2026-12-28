@@ -249,7 +249,14 @@
     "ingestedPreviewNote": "这是 AI 实际检索的文本。此处为只读 — 如需修改，请在下方上传新文件或粘贴新内容。",
     "ingestProcessing": "正在导入 — 剩余 {remaining}/{total} 个片段。请重新加载此页面以刷新。",
     "ingestFailed": "导入失败 — 未索引任何内容。请重新上传文件或在下方粘贴内容以重试。",
-    "ingestEmpty": "此文档尚未导入任何内容。"
+    "ingestEmpty": "此文档尚未导入任何内容。",
+    "subtitle": "管理 AI 助手作答所依据的文档。只有已发布的文档会被使用。",
+    "searchPlaceholder": "搜索标题",
+    "noMatches": "没有符合搜索条件的文档。",
+    "statusPublished": "已发布",
+    "statusDraft": "草稿",
+    "statusSuperseded": "已被取代",
+    "cancel": "取消"
   },
   "inventory": {
     "title": "库存管理器",
@@ -317,7 +324,9 @@
     "collateralAttached": "附件资料已附加。",
     "collateralError": "附加附件资料失败。",
     "collateralNoItems": "暂无附件资料。",
-    "vpDateLabel": "交付日期（VP未完成则留空）"
+    "vpDateLabel": "交付日期（VP未完成则留空）",
+    "searchPlaceholder": "搜索项目名称",
+    "noMatches": "没有符合搜索条件的项目。"
   },
   "nav": {
     "dashboard": "仪表板",
@@ -426,7 +435,7 @@
     "funnelChartTitle": "培训阶段漏斗图",
     "stallRateLabel": "停滞率",
     "rampChartTitle": "检查点速度",
-    "rampChartSubtitle": "每位代理的检查点索引（#）和天数",
+    "rampChartSubtitle": "每位代理的旅程步骤和天数",
     "correctionDocIdLabel": "知识库文档ID",
     "correctionDocIdPlaceholder": "例如 abc123def456",
     "correctionContentLabel": "纠正后的内容",
@@ -443,7 +452,7 @@
     "correctionSelectedDoc": "正在纠正文档",
     "kbExplorerTitle": "知识库文档",
     "kbExplorerDescription": "浏览AI使用的文档。选择一个进行纠正——无需文档ID。",
-    "kbExplorerSearch": "按标题搜索…",
+    "kbExplorerSearch": "搜索标题",
     "kbExplorerColTitle": "文档",
     "kbExplorerColLang": "语言",
     "kbExplorerColPillar": "使用方",
@@ -483,22 +492,38 @@
       "rampActualLabel": "实际平均值",
       "avgDaysToProductive": "平均上手天数",
       "gapAggTitle": "知识差距汇总",
-      "gapAggSubtitle": "按支柱分类的最常见问题主题",
-      "gapByPillar": "按支柱",
+      "gapAggSubtitle": "按助手分类的代理最常询问的主题",
       "correctionEvalTitle": "纠正→评估反馈",
       "correctionEvalSubtitle": "最近的内嵌纠正及其评分影响",
       "correctionColDoc": "文档",
       "correctionColBy": "纠正者",
       "correctionColStatus": "重新索引状态",
       "evalTrendTitle": "按测试套件的评分",
-      "noData": "暂无数据。"
-    }
+      "noData": "暂无数据。",
+      "gapAll": "全部"
+    },
+    "daysValue": "{n} 天",
+    "stepValue": "第 {n} 步",
+    "status": {
+      "published": "已发布",
+      "unpublished": "未发布",
+      "superseded": "已被替代"
+    },
+    "pillar": {
+      "coach": "教练",
+      "finder": "搜寻",
+      "reply": "回复"
+    },
+    "reasonKbMissBadge": "知识缺口",
+    "kbExplorerRetry": "重试",
+    "rampSeriesStep": "步骤",
+    "rampSeriesDays": "天数"
   },
   "adminConversations": {
     "navLabel": "对话记录",
     "pageTitle": "对话日志",
     "pageSubtitle": "查看代理和客户的对话以进行合规审查。每次访问均被审计。",
-    "searchPlaceholder": "按对话ID或代理邮箱搜索…",
+    "searchPlaceholder": "对话ID或代理邮箱",
     "idle": "搜索对话、代理或客户以进行审查。",
     "noResults": "未找到对话。",
     "loading": "正在加载对话…",
@@ -710,7 +735,7 @@
     "pageTitle": "模型配置",
     "pageSubtitle": "设置每个支柱使用的AI模型。更改可撤销，需稍候才能生效。",
     "currentLabel": "当前值",
-    "newValueLabel": "新模型ID",
+    "newValueLabel": "{pillar}的新模型ID",
     "inputPlaceholder": "例如：claude-sonnet-4-6",
     "unsetHint": "显示离线回退值——尚未发布任何值。",
     "publishCta": "发布更改",
@@ -740,7 +765,45 @@
     "loadMoreCta": "加载更多",
     "emptyTitle": "无匹配的审计条目",
     "emptyBody": "调整操作、操作者或日期筛选以扩大搜索范围。",
-    "genericError": "此视图仍在准备中。请几分钟后重试。"
+    "genericError": "此视图仍在准备中。请几分钟后重试。",
+    "actionLabels": {
+      "chat": "聊天消息",
+      "roleAssign": "角色已更改",
+      "coachAssign": "已指派高级教练",
+      "cohortCreate": "已创建团队批次",
+      "cohortUpdate": "已更新团队批次",
+      "cohortDelete": "已删除团队批次",
+      "modelConfigPublish": "模型已发布",
+      "erasure": "数据删除",
+      "debugClearAllData": "已清除所有数据（调试）",
+      "flagConversation": "对话已标记",
+      "flagReview": "标记已审核",
+      "flagDismiss": "标记已驳回",
+      "userCreate": "已创建用户",
+      "ratelimitReset": "已重置用量限额",
+      "leadCreate": "已创建线索",
+      "leadUpdate": "已更新线索",
+      "leadDelete": "已删除线索",
+      "recordFirstClose": "已记录首次成交",
+      "clientFactsheetIngest": "已导入客户资料表",
+      "kbContribution": "知识库编辑",
+      "coachDrilldown": "教练查看了代理数据"
+    },
+    "targetLabels": {
+      "conversations": "对话",
+      "users": "用户",
+      "rateBudgets": "用量限额",
+      "leads": "线索",
+      "cohorts": "团队批次",
+      "agentProfiles": "代理档案",
+      "appConfig": "模型设置",
+      "conversationFlags": "标记",
+      "kbDocs": "知识文档",
+      "erasureRequests": "删除请求",
+      "erasure": "数据删除",
+      "knowledgeGaps": "知识缺口",
+      "projects": "项目"
+    }
   },
   "adminUsers": {
     "pageTitle": "用户",

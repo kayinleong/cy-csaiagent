@@ -249,7 +249,14 @@
     "ingestedPreviewNote": "Ini teks tepat yang diambil oleh AI. Ia baca sahaja di sini — untuk mengubahnya, muat naik fail baharu atau tampal kandungan baharu di bawah.",
     "ingestProcessing": "Pemasukan sedang berjalan — {remaining} daripada {total} bahagian berbaki. Muat semula halaman ini untuk kemas kini.",
     "ingestFailed": "Pemasukan gagal — tiada kandungan diindeks. Muat naik semula fail atau tampal kandungan di bawah untuk cuba lagi.",
-    "ingestEmpty": "Tiada kandungan telah dimasukkan untuk dokumen ini lagi."
+    "ingestEmpty": "Tiada kandungan telah dimasukkan untuk dokumen ini lagi.",
+    "subtitle": "Urus dokumen yang dijadikan rujukan oleh ejen AI. Hanya dokumen yang diterbitkan digunakan.",
+    "searchPlaceholder": "Cari tajuk",
+    "noMatches": "Tiada dokumen sepadan dengan carian anda.",
+    "statusPublished": "Diterbitkan",
+    "statusDraft": "Draf",
+    "statusSuperseded": "Digantikan",
+    "cancel": "Batal"
   },
   "inventory": {
     "title": "Pengurus Inventori",
@@ -317,7 +324,9 @@
     "collateralAttached": "Kolateral dilampirkan.",
     "collateralError": "Gagal melampirkan kolateral.",
     "collateralNoItems": "Belum ada kolateral dilampirkan.",
-    "vpDateLabel": "Tarikh VP (kosongkan jika VP belum selesai)"
+    "vpDateLabel": "Tarikh VP (kosongkan jika VP belum selesai)",
+    "searchPlaceholder": "Cari nama projek",
+    "noMatches": "Tiada projek sepadan dengan carian anda."
   },
   "nav": {
     "dashboard": "Papan Pemuka",
@@ -426,7 +435,7 @@
     "funnelChartTitle": "Corong Peringkat Latihan",
     "stallRateLabel": "Kadar gerak henti",
     "rampChartTitle": "Halaju Titik Semak",
-    "rampChartSubtitle": "Indeks titik semak (#) dan hari setiap ejen",
+    "rampChartSubtitle": "Langkah perjalanan dan hari bagi setiap ejen",
     "correctionDocIdLabel": "ID Dokumen KB",
     "correctionDocIdPlaceholder": "cth. abc123def456",
     "correctionContentLabel": "Kandungan yang dibetulkan",
@@ -443,7 +452,7 @@
     "correctionSelectedDoc": "Membetulkan dokumen",
     "kbExplorerTitle": "Dokumen Pangkalan Pengetahuan",
     "kbExplorerDescription": "Semak dokumen yang digunakan AI. Pilih satu untuk dibetulkan — tiada ID dokumen diperlukan.",
-    "kbExplorerSearch": "Cari mengikut tajuk…",
+    "kbExplorerSearch": "Cari tajuk",
     "kbExplorerColTitle": "Dokumen",
     "kbExplorerColLang": "Bahasa",
     "kbExplorerColPillar": "Digunakan oleh",
@@ -483,22 +492,38 @@
       "rampActualLabel": "Purata sebenar",
       "avgDaysToProductive": "Purata hari untuk produktif",
       "gapAggTitle": "Agregasi Jurang Pengetahuan",
-      "gapAggSubtitle": "Topik paling kerap ditanya ejen mengikut tiang",
-      "gapByPillar": "Mengikut tiang",
+      "gapAggSubtitle": "Topik paling kerap ditanya ejen, mengikut pembantu",
       "correctionEvalTitle": "Maklum Balas Pembetulan → Penilaian",
       "correctionEvalSubtitle": "Pembetulan sebaris terkini dan kesan skor penilaiannya",
       "correctionColDoc": "Dokumen",
       "correctionColBy": "Dibetulkan oleh",
       "correctionColStatus": "Status indeks semula",
       "evalTrendTitle": "Skor penilaian mengikut suite",
-      "noData": "Belum ada data."
-    }
+      "noData": "Belum ada data.",
+      "gapAll": "Semua"
+    },
+    "daysValue": "{n} hari",
+    "stepValue": "Langkah {n}",
+    "status": {
+      "published": "Diterbitkan",
+      "unpublished": "Tidak diterbitkan",
+      "superseded": "Telah digantikan"
+    },
+    "pillar": {
+      "coach": "Jurulatih",
+      "finder": "Pencari",
+      "reply": "Balas"
+    },
+    "reasonKbMissBadge": "Jurang pengetahuan",
+    "kbExplorerRetry": "Cuba lagi",
+    "rampSeriesStep": "Langkah",
+    "rampSeriesDays": "Hari"
   },
   "adminConversations": {
     "navLabel": "Perbualan",
     "pageTitle": "Log Perbualan",
     "pageSubtitle": "Semak perbualan ejen dan lead untuk pematuhan. Setiap akses diaudit.",
-    "searchPlaceholder": "Cari mengikut ID perbualan atau emel ejen…",
+    "searchPlaceholder": "ID perbualan atau emel ejen",
     "idle": "Cari perbualan, ejen, atau lead untuk disemak.",
     "noResults": "Tiada perbualan dijumpai.",
     "loading": "Memuatkan perbualan…",
@@ -710,7 +735,7 @@
     "pageTitle": "Konfigurasi model",
     "pageSubtitle": "Tetapkan model AI yang digunakan oleh setiap tiang. Perubahan boleh dibatalkan dan mengambil masa untuk disebarkan.",
     "currentLabel": "Nilai semasa",
-    "newValueLabel": "ID model baharu",
+    "newValueLabel": "ID model baharu untuk {pillar}",
     "inputPlaceholder": "cth. claude-sonnet-4-6",
     "unsetHint": "Memaparkan sandaran luar talian — belum ada nilai diterbitkan.",
     "publishCta": "Terbitkan perubahan",
@@ -740,7 +765,45 @@
     "loadMoreCta": "Muat lagi",
     "emptyTitle": "Tiada entri audit sepadan",
     "emptyBody": "Laraskan tapisan tindakan, pelaku, atau tarikh untuk meluaskan carian.",
-    "genericError": "Paparan ini masih sedang disediakan. Cuba lagi dalam beberapa minit."
+    "genericError": "Paparan ini masih sedang disediakan. Cuba lagi dalam beberapa minit.",
+    "actionLabels": {
+      "chat": "Mesej sembang",
+      "roleAssign": "Peranan ditukar",
+      "coachAssign": "Jurulatih kanan ditetapkan",
+      "cohortCreate": "Kohort dicipta",
+      "cohortUpdate": "Kohort dikemas kini",
+      "cohortDelete": "Kohort dipadam",
+      "modelConfigPublish": "Model diterbitkan",
+      "erasure": "Pemadaman data",
+      "debugClearAllData": "Semua data dikosongkan (nyahpepijat)",
+      "flagConversation": "Perbualan ditanda",
+      "flagReview": "Tanda disemak",
+      "flagDismiss": "Tanda diketepikan",
+      "userCreate": "Pengguna dicipta",
+      "ratelimitReset": "Had penggunaan ditetapkan semula",
+      "leadCreate": "Prospek dicipta",
+      "leadUpdate": "Prospek dikemas kini",
+      "leadDelete": "Prospek dipadam",
+      "recordFirstClose": "Penutupan pertama direkodkan",
+      "clientFactsheetIngest": "Lembaran fakta klien diimport",
+      "kbContribution": "Suntingan pangkalan pengetahuan",
+      "coachDrilldown": "Jurulatih melihat data ejen"
+    },
+    "targetLabels": {
+      "conversations": "Perbualan",
+      "users": "Pengguna",
+      "rateBudgets": "Had penggunaan",
+      "leads": "Prospek",
+      "cohorts": "Kohort",
+      "agentProfiles": "Profil ejen",
+      "appConfig": "Tetapan model",
+      "conversationFlags": "Tanda",
+      "kbDocs": "Dokumen pengetahuan",
+      "erasureRequests": "Permintaan pemadaman",
+      "erasure": "Pemadaman data",
+      "knowledgeGaps": "Jurang pengetahuan",
+      "projects": "Projek"
+    }
   },
   "adminUsers": {
     "pageTitle": "Pengguna",
