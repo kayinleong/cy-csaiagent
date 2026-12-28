@@ -200,6 +200,17 @@ interface PricedLayout {
 }
 
 /**
+ * The top of a layout's price range, from the same basis as its from-price
+ * (quick-kayinleong-117): the nett top when a nett from-price exists, otherwise the gross
+ * top. null when the layout states no top. Mixing a nett "from" with a gross "to" would
+ * overstate the range.
+ */
+function layoutTop(u: Partial<Pick<UnitTypeEntry, 'priceMinRM' | 'priceMaxRM' | 'grossMinRM' | 'grossMaxRM'>>): number | null {
+  if (positiveOrNull(u.priceMinRM) !== null) return positiveOrNull(u.priceMaxRM)
+  return positiveOrNull(u.grossMaxRM)
+}
+
+/**
  * Does this project offer EXACTLY the requested bedroom count(s), and at what price?
  * (D2, D3, D4, D7; quick-kayinleong-117 F1, F2)
  *
@@ -244,9 +255,11 @@ export function bedroomFit(
     }
     const priced: PricedLayout[] = []
     for (const u of open) {
+      // quick-kayinleong-117: a range never mixes NETT and GROSS. A nett from-price takes the
+      // nett top (or itself); only a layout with no nett price falls back to the gross pair.
+      const top = layoutTop(u)
       const lo = positiveOrNull(u.priceMinRM) ?? positiveOrNull(u.grossMinRM)
       if (lo === null) continue
-      const top = positiveOrNull(u.priceMaxRM) ?? positiveOrNull(u.grossMaxRM)
       priced.push({ u, lo, hi: Math.max(lo, top ?? lo) })
     }
     const cheapest = (list: PricedLayout[]) => list.reduce((a, b) => (b.lo < a.lo ? b : a))
@@ -263,7 +276,7 @@ export function bedroomFit(
       // else: every priced layout tops out below the floor and an unpriced one could fit.
     }
     if (chosen === null) return { status: 'available', priceRM: null, layout: null, source: 'layouts' }
-    const top = positiveOrNull(chosen.u.priceMaxRM) ?? positiveOrNull(chosen.u.grossMaxRM)
+    const top = layoutTop(chosen.u)
     return {
       status: 'available',
       priceRM: chosen.lo,

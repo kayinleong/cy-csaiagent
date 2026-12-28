@@ -331,10 +331,18 @@ describe('bedroomFit with a bedroom set and a budget (quick-kayinleong-117, F1/F
     expect(bedroomFit(unpriced, 2, null, { budget })).toEqual({ status: 'available', priceRM: null, layout: null, source: 'layouts' })
   })
 
-  it('F2: the layout top falls back to the gross top, and is never below the from price', () => {
+  it('F2: the layout top stays on the from-price basis (never a gross top on a nett from), and is never below the from price', () => {
+    // quick-kayinleong-117 live check: a nett from-price with only a GROSS top used to borrow the
+    // gross top, so a range read "nett from … gross to". The top now stays nett (here: none).
     const gross = { bedrooms: 2, unitTypes: [u({ label: 'G', bedrooms: 2, priceMinRM: 1_200_000, grossMaxRM: 1_600_000 })] }
-    const fit = bedroomFit(gross, 2, null, { budget })
-    expect(fit.status === 'available' && fit.layout?.priceMaxRM).toBe(1_600_000)
+    // No floor here: with the RM1.5M floor this layout now tops out at its nett RM1.2M and is
+    // below_budget (asserted next), where the borrowed gross top used to make it straddle.
+    const fit = bedroomFit(gross, 2, null, { budget: { priceMin: null, priceMax: 2_500_000 } })
+    expect(fit.status === 'available' && fit.layout?.priceMaxRM).toBeNull()
+    expect(bedroomFit(gross, 2, null, { budget }).status).toBe('below_budget')
+    const grossOnly = { bedrooms: 2, unitTypes: [u({ label: 'GO', bedrooms: 2, grossMinRM: 1_600_000, grossMaxRM: 1_900_000 })] }
+    const fitG = bedroomFit(grossOnly, 2, null, { budget })
+    expect(fitG.status === 'available' && fitG.layout?.priceMaxRM).toBe(1_900_000)
     const noTop = { bedrooms: 2, unitTypes: [u({ label: 'N', bedrooms: 2, priceMinRM: 1_800_000 })] }
     const flat = bedroomFit(noTop, 2, null, { budget })
     expect(flat.status === 'available' && flat.layout?.priceMaxRM).toBeNull()
@@ -378,5 +386,31 @@ describe('bedroomFit with a bedroom set and a budget (quick-kayinleong-117, F1/F
     expect(bedroomFit(p2, 2, 900_000, { projectTopRM: 1_800_000, budget })).toMatchObject({ status: 'available' })
     // With no top price known the from price stands in for it.
     expect(bedroomFit(p2, 2, 900_000, { budget })).toEqual({ status: 'below_budget' })
+  })
+})
+
+describe('quick-kayinleong-117: a layout price range never mixes nett and gross', () => {
+  it('a nett from-price with no nett top does not borrow the gross top', () => {
+    const fit = bedroomFit(
+      { bedrooms: 3, unitTypes: [{ label: 'Type X', bedrooms: 3, sizeSqft: 1000, priceMinRM: 1_100_000, priceMaxRM: null, grossMinRM: 1_300_000, grossMaxRM: 1_500_000, raw: '' }] } as never,
+      { min: 3, max: 3 },
+      null,
+    )
+    expect(fit.status).toBe('available')
+    if (fit.status === 'available') {
+      expect(fit.priceRM).toBe(1_100_000)
+      expect(fit.layout?.priceMaxRM).toBeNull()
+    }
+  })
+  it('a gross-only layout uses the gross pair', () => {
+    const fit = bedroomFit(
+      { bedrooms: 3, unitTypes: [{ label: 'Type 2A1', bedrooms: 3, sizeSqft: null, priceMinRM: null, priceMaxRM: null, grossMinRM: 1_100_000, grossMaxRM: 1_250_000, raw: '' }] } as never,
+      { min: 3, max: 3 },
+      null,
+    )
+    if (fit.status === 'available') {
+      expect(fit.priceRM).toBe(1_100_000)
+      expect(fit.layout?.priceMaxRM).toBe(1_250_000)
+    } else throw new Error(`unexpected ${fit.status}`)
   })
 })
