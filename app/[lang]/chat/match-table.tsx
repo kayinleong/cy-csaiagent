@@ -261,7 +261,17 @@ export function MatchTable({ rows, matches, summaries, heading, onAsk, className
         </TableHeader>
         <TableBody>
           {pageItems.map((row) => {
-            const price = formatPrice(row.priceValue)
+            // quick-kayinleong-113 (D6): a no_price row never formats a price, not even
+            // priceValue. Any other row shows the requested-bedroom layout's own price when the
+            // server sent one (D4, D5), else the project's priceValue.
+            const noPrice = row.alternative === 'no_price'
+            const price = noPrice
+              ? null
+              : formatPrice(
+                  typeof row.bedroomPriceRM === 'number' && row.bedroomPriceRM > 0
+                    ? row.bedroomPriceRM
+                    : row.priceValue,
+                )
             const size = formatSize(row.sizeMinSqft, row.sizeMaxSqft)
             const entry = entryById.get(row.projectId)
             const inline = hasDetails(entry)
@@ -316,19 +326,46 @@ export function MatchTable({ rows, matches, summaries, heading, onAsk, className
                     </span>
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
-                    {price ?? (
-                      <span title={t('priceUnknown')} aria-label={t('priceUnknown')}>
-                        {EM_DASH}
+                    {noPrice ? (
+                      <span data-slot="no-price-cell" className="flex flex-col gap-0.5">
+                        <span>{t('priceNotIndicated')}</span>
+                        <span className="text-[0.6875rem] text-muted-foreground">
+                          {row.noPriceReason === 'no_bedroom_price' &&
+                          typeof row.bedroomCount === 'number' &&
+                          row.bedroomCount > 0
+                            ? t('noBedroomPriceReason', { n: row.bedroomCount })
+                            : t('noPriceReason')}
+                        </span>
                       </span>
-                    )}
-                    {/* quick-kayinleong-110: how far over the budget an over_budget alternative is. */}
-                    {price && row.alternative === 'over_budget' && typeof row.overBudgetPct === 'number' && (
-                      <span
-                        data-slot="over-budget-badge"
-                        className="ml-1.5 text-[0.6875rem] font-medium text-muted-foreground"
-                      >
-                        {t('overBudgetBadge', { pct: row.overBudgetPct })}
-                      </span>
+                    ) : (
+                      <>
+                        {price ?? (
+                          <span title={t('priceUnknown')} aria-label={t('priceUnknown')}>
+                            {EM_DASH}
+                          </span>
+                        )}
+                        {/* quick-kayinleong-110/113: how far over the budget an over_budget or
+                            closest_bedrooms alternative is (D5). */}
+                        {price &&
+                          (row.alternative === 'over_budget' || row.alternative === 'closest_bedrooms') &&
+                          typeof row.overBudgetPct === 'number' && (
+                            <span
+                              data-slot="over-budget-badge"
+                              className="ml-1.5 text-[0.6875rem] font-medium text-muted-foreground"
+                            >
+                              {t('overBudgetBadge', { pct: row.overBudgetPct })}
+                            </span>
+                          )}
+                        {/* quick-kayinleong-113 (D4): which layout the price is for, e.g. "3+1, Type M2". */}
+                        {price && row.bedroomLayoutLabel && (
+                          <span
+                            data-slot="bedroom-layout-note"
+                            className="block text-[0.6875rem] text-muted-foreground"
+                          >
+                            {row.bedroomLayoutLabel}
+                          </span>
+                        )}
+                      </>
                     )}
                   </TableCell>
                   <TableCell className="whitespace-nowrap" data-slot="availability-cell">
@@ -341,9 +378,10 @@ export function MatchTable({ rows, matches, summaries, heading, onAsk, className
                       </span>
                     )}
                   </TableCell>
-                  {/* 0 means UNKNOWN on 29 of 82 projects — never render "0 beds". */}
+                  {/* 0 means UNKNOWN on 29 of 82 projects — never render "0 beds". The server's
+                      range ("1–3+1", quick-kayinleong-113 D7) wins; an older row falls back. */}
                   <TableCell className="whitespace-nowrap">
-                    {row.bedrooms > 0 ? row.bedrooms : EM_DASH}
+                    {row.bedroomsText ?? (row.bedrooms > 0 ? row.bedrooms : EM_DASH)}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{row.tenure || EM_DASH}</TableCell>
                   <TableCell className="min-w-[12rem] max-w-[16rem] whitespace-normal break-words">
