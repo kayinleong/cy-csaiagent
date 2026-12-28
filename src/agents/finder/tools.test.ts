@@ -190,7 +190,7 @@ describe('searchProjects tool: the client gets every row', () => {
 })
 
 describe('FinderRowSchema is an allowlist', () => {
-  it('has exactly the twenty intended keys — no priceBand', () => {
+  it('has exactly the twenty-five intended keys — no priceBand', () => {
     const keys = Object.keys(FinderRowSchema.shape).sort()
     expect(keys).toEqual(
       [
@@ -202,6 +202,13 @@ describe('FinderRowSchema is an allowlist', () => {
         'alternative',
         'overBudgetPct',
         'overBudgetRM',
+        // quick-kayinleong-113: the Beds range, the requested-bedroom layout price and the
+        // "No price indicated" reason (all SERVER-computed).
+        'bedroomCount',
+        'bedroomLayoutLabel',
+        'bedroomPriceRM',
+        'bedroomsText',
+        'noPriceReason',
         'bedrooms',
         'bumiQuota',
         'foreignEligible',
