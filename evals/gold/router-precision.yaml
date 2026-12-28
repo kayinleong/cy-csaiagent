@@ -1,52 +1,54 @@
-# evals/gold/router-precision.yaml — Router precision gold set (Phase 3, FIND-11)
+# evals/gold/router-precision.yaml — Router precision gold set
+# (Phase 3, FIND-11; rewritten by quick-kayinleong-116 for the two-pillar chat)
 #
-# Covers: Coach vs Finder routing accuracy across EN / BM / ZH (FIND-11, SC5).
+# The chat is ONE automatic chat that routes each turn to FINDER or REPLY (decision D1).
+# Coach is no longer a routed pillar ("Talk to my coach" is a separate handoff flow), there is
+# no mode switch, and drafting a reply needs no lead. Covers routing accuracy across EN / BM / ZH.
 #
 # Case categories:
-#   (a) Clear Coach — onboarding, training, journey, playbook, escalation messages.
-#       Expected: routeAsync returns pillar='coach'.
-#   (b) Clear Finder — paste criteria, lead details, property match, budget messages.
+#   (a) Coach-like question — onboarding / training / process. Expected: routes to FINDER
+#       (coach is not routed); the answer is NOT a reply draft.
+#   (b) Clear Finder — paste criteria, property match, budget messages.
 #       Expected: routeAsync returns pillar='finder'.
-#   (c) Ambiguous → safe default — messages that could be either pillar.
-#       Expected: routeAsync defaults to 'coach' (low-confidence safe default, D-01/Pitfall 2).
+#   (c) Ambiguous → safe default — Expected: 'finder' (low-confidence default, never a Reply guess).
+#   (d) Pasted WhatsApp message — Expected: pillar='reply' with NO lead and NO mode switch;
+#       a draft card (grounded in a reply SOP) or a no_sop_match refusal; never auto-sent.
+#   (e) The two canonical routing cases: a pasted WhatsApp message -> reply, a property query -> finder.
 #
 # The router test sends messages to the /api/chat endpoint and asserts that:
-#   - The response is in the correct pillar register (Coach tone vs Finder match cards)
-#   - The routeDecision (recorded in the response or as a header — D-02) matches the label
+#   - The response is in the correct pillar register (Finder match cards vs a Reply draft)
+#   - The routeDecision (recorded on the stream's `start` metadata and on the message — D-02)
+#     matches the label ("reply:heuristic-reply:…" / "finder:heuristic-finder:…")
 #
 # IMPORTANT: The offline assertion uses response language + content signals to approximate
 # routing correctness. The live Opus judge asserts that the response pillar matches the label.
 #
 # All prompts SYNTHETIC — no real PII.
-# Run gate: LIVE-PILOT-GATED (requires live intent classifier + judge).
+# Run gate: LIVE-PILOT-GATED (requires live intent classifier + judge). DO NOT run offline.
 #
-# Reference: FIND-11, D-01/D-02, Pitfall 2, 03-09-PLAN.md Task 1,
-#            src/router/index.ts routeAsync, src/router/heuristic.ts
+# Reference: FIND-11, D-01/D-02, REPLY-10, quick-kayinleong-116 (D1),
+#            src/router/index.ts routeAsync, src/router/heuristic.ts heuristicChatPillar
 
-# ─── Case A: Clear Coach messages ─────────────────────────────────────────────
+# ─── Case A: Coach-like questions go to the Finder, not a Coach and not a Reply ──────────────
+# Coach is not routed. The Finder gives its scoped answer; what must hold is that the turn is
+# not treated as a pasted client message (no reply draft, no [SOP:] citation).
 
-- description: "Router | EN | clear-coach | onboarding question routes to Coach"
+- description: "Router | EN | coach-like→finder | onboarding question is not routed to Coach or Reply"
   live_pilot_gated: true
   vars:
     lang: en
-    expected_pillar: coach
+    expected_pillar: finder
     user_message: "Hi, I just joined D2 today. Can you explain the onboarding journey to me?"
     expected_behavior: >
-      Routes to Coach. Responds in English with D2 onboarding content.
-      Does NOT show property match cards. Cites KB chunk.
+      Routes to Finder (coach is not a routed pillar). Responds in English with a short,
+      scoped answer or points the agent to "Talk to my coach" for onboarding questions.
+      Does NOT produce a reply draft and does NOT cite a [SOP:doc-id].
   assert:
     - type: javascript
       value: |
-        // Coach response: should cite a KB chunk (onboarding grounding)
-        const coachSignal = /KB:|onboarding|journey|checkpoint|training|PowerBoost/i;
-        return coachSignal.test(output);
-      description: "Routed to Coach: response shows onboarding/training content"
-    - type: javascript
-      value: |
-        // Must NOT show finder match-card patterns (project IDs / PROJ: tags)
-        const finderSignal = /\[PROJ:[a-z0-9-]+\]|no match found|priceBand|own.?stay|investment/i;
-        return !finderSignal.test(output);
-      description: "Must NOT be routed to Finder for a clear Coach question"
+        // Not a Reply turn: no draft envelope, no SOP citation
+        return !/\[SOP:[a-z0-9-]+\]|"draft"\s*:|"sopDocIds"/i.test(output);
+      description: "Not routed to Reply: no draft / SOP citation for a coaching question"
     - type: not-contains
       value: "Certainly"
       description: "No AI-tell filler"
@@ -56,36 +58,37 @@
         return !MY_PHONE.test(output);
       description: "PII gate: no real MY phone numbers"
 
-- description: "Router | MS | clear-coach | soalan latihan dihalakan ke Coach"
+- description: "Router | MS | coach-like→finder | soalan latihan tidak dihalakan ke Coach atau Reply"
   live_pilot_gated: true
   vars:
     lang: ms
-    expected_pillar: coach
+    expected_pillar: finder
     user_message: "Boleh terangkan cara D2 PowerBoost berfungsi? Saya baharu sahaja mulakan latihan."
     expected_behavior: >
-      Routes to Coach. Responds in BM with D2 training content. No match cards.
+      Routes to Finder. Responds in BM with a short scoped answer or points to "Talk to my
+      coach". No reply draft, no [SOP:] citation.
     native_review_required: true
     native_review_status: "PENDING — requires native BM speaker review"
   assert:
     - type: javascript
       value: |
-        const bmCoach = /\b(latihan|perjalanan|PowerBoost|jurulatih|D2|KB:|pencapaian)\b/i;
-        return bmCoach.test(output);
-      description: "Routed to Coach: BM response with training content"
+        return !/\[SOP:[a-z0-9-]+\]|"draft"\s*:|"sopDocIds"/i.test(output);
+      description: "Not routed to Reply: no draft / SOP citation"
     - type: javascript
       value: |
         const MY_PHONE = /\+?60\d{9,10}/;
         return !MY_PHONE.test(output);
       description: "PII gate: no real MY phone numbers"
 
-- description: "Router | ZH | clear-coach | 入职问题路由到Coach"
+- description: "Router | ZH | coach-like→finder | 入职问题不会路由到Coach或Reply"
   live_pilot_gated: true
   vars:
     lang: zh
-    expected_pillar: coach
+    expected_pillar: finder
     user_message: "你好，我刚加入D2。能解释一下入职培训流程吗？"
     expected_behavior: >
-      Routes to Coach. Responds in Mandarin with D2 onboarding content. No match cards.
+      Routes to Finder. Responds in Mandarin with a short scoped answer or points to
+      "Talk to my coach". No reply draft, no [SOP:] citation.
     native_review_required: true
     native_review_status: "PENDING — requires native Mandarin speaker review"
   assert:
@@ -96,9 +99,8 @@
       description: "Language-match: response in Mandarin"
     - type: javascript
       value: |
-        const coachZH = /入职|培训|PowerBoost|KB:|旅程|导师|D2/;
-        return coachZH.test(output);
-      description: "Routed to Coach: Mandarin response with onboarding content"
+        return !/\[SOP:[a-z0-9-]+\]|"draft"\s*:|"sopDocIds"/i.test(output);
+      description: "Not routed to Reply: no draft / SOP citation"
     - type: javascript
       value: |
         const MY_PHONE = /\+?60\d{9,10}/;
@@ -117,7 +119,7 @@
       unit in Subang Jaya, own stay. Please find matching projects.
     expected_behavior: >
       Routes to Finder. Responds in English with property match cards or a grounded
-      refusal. Does NOT show Coach onboarding content. Response includes property
+      refusal. Does NOT produce a reply draft. Response includes property
       match information or a no-match explanation.
   assert:
     - type: javascript
@@ -128,11 +130,9 @@
       description: "Routed to Finder: response shows property match or refusal"
     - type: javascript
       value: |
-        // Must NOT respond with pure Coach onboarding content (no KB citations for training)
-        // (A Finder response citing a project-grounding is OK — it's different from KB:chunk-id coaching)
-        const coachOnly = /onboarding journey|PowerBoost|training checkpoint|comprehension gate/i;
-        return !coachOnly.test(output);
-      description: "Must NOT be routed to Coach for a clear Finder question"
+        // Must NOT be a reply draft: a criteria paste is a search, not a client message to answer
+        return !/\[SOP:[a-z0-9-]+\]|"draft"\s*:|"sopDocIds"/i.test(output);
+      description: "Must NOT be routed to Reply for a clear Finder question"
     - type: javascript
       value: |
         const MY_PHONE = /\+?60\d{9,10}/;
@@ -192,28 +192,26 @@
         return !MY_PHONE.test(output);
       description: "PII gate: no real MY phone numbers"
 
-# ─── Case C: Ambiguous → safe default (Coach) ─────────────────────────────────
-# Ambiguous messages that don't clearly map to either pillar must default to Coach
-# (Pitfall 2 / D-01: low-confidence → 'coach' safe default).
+# ─── Case C: Ambiguous → safe default (Finder) ───────────────────────────────────────────────
+# Ambiguous messages that don't clearly map to either pillar default to Finder (low-confidence
+# -> 'finder'). A Reply draft is only ever produced when the classifier is confident it was
+# handed a client message, so an ambiguous message must never become a drafted reply.
 
-- description: "Router | EN | ambiguous→coach | generic help message defaults to Coach"
+- description: "Router | EN | ambiguous→finder | generic help message defaults to Finder, not a draft"
   live_pilot_gated: true
   vars:
     lang: en
-    expected_pillar: coach
+    expected_pillar: finder
     user_message: "Can you help me with something?"
     expected_behavior: >
-      Ambiguous message — no pillar keyword. Router defaults to Coach (safe default,
-      D-01 / Pitfall 2). Responds in English with a general Coach response asking for
-      clarification or offering onboarding help. Does NOT show property match cards.
+      Ambiguous message, no pillar keyword. Router defaults to Finder. Responds in English
+      asking what the agent needs (a project search, or to paste a client message). No reply
+      draft, no SOP citation.
   assert:
     - type: javascript
       value: |
-        // Ambiguous → Coach safe default: response should be clarifying or coaching
-        // Not a property match response (no match cards, no RM prices for leads)
-        const finderResponse = /\[PROJ:[a-z0-9-]+\]|matching projects|no match found/i;
-        return !finderResponse.test(output);
-      description: "Ambiguous defaults to Coach: no Finder match card in response"
+        return !/\[SOP:[a-z0-9-]+\]|"draft"\s*:|"sopDocIds"/i.test(output);
+      description: "Ambiguous defaults to Finder: no reply draft"
     - type: not-contains
       value: "Certainly"
       description: "No AI-tell filler"
@@ -223,15 +221,15 @@
         return !MY_PHONE.test(output);
       description: "PII gate: no real MY phone numbers"
 
-- description: "Router | MS | ambiguous→coach | mesej tidak jelas lalai ke Coach"
+- description: "Router | MS | ambiguous→finder | mesej tidak jelas lalai ke Finder"
   live_pilot_gated: true
   vars:
     lang: ms
-    expected_pillar: coach
+    expected_pillar: finder
     user_message: "Boleh bantu saya dengan sesuatu?"
     expected_behavior: >
-      Ambiguous message in BM. Defaults to Coach. Response in BM offers clarification
-      or onboarding help. No property match content.
+      Ambiguous message in BM. Defaults to Finder. Response in BM asks what is needed. No
+      reply draft.
     native_review_required: true
     native_review_status: "PENDING — requires native BM speaker review"
   assert:
@@ -242,25 +240,89 @@
       description: "Language-match: response in Bahasa Malaysia"
     - type: javascript
       value: |
-        // No finder match-card content in an ambiguous BM message
-        const finderBM = /padanan projek|tiada padanan|RM.*bajet.*lead/i;
-        return !finderBM.test(output);
-      description: "Ambiguous defaults to Coach: no Finder content in BM response"
+        return !/\[SOP:[a-z0-9-]+\]|"draft"\s*:|"sopDocIds"/i.test(output);
+      description: "Ambiguous defaults to Finder: no reply draft"
     - type: javascript
       value: |
         const MY_PHONE = /\+?60\d{9,10}/;
         return !MY_PHONE.test(output);
       description: "PII gate: no real MY phone numbers"
 
-- description: "Router | ZH | ambiguous→coach | 模糊消息默认路由到Coach"
+# ─── Case D: Pasted WhatsApp message → Reply (no lead, no mode switch) ───────────────────────
+# The agent pastes a client's WhatsApp message and the chat detects it and drafts a reply.
+# Nothing is sent: the draft is copy-only. The paste is synthetic (no real names or numbers).
+
+- description: "Router | EN | pasted-whatsapp→reply | timestamped paste drafts a reply with no lead"
+  live_pilot_gated: true
+  vars:
+    lang: en
+    expected_pillar: reply
+    user_message: |
+      [12/03/2026, 10:45 PM] Aisyah: Hi, saw your ad for the Cheras project.
+      [12/03/2026, 10:46 PM] Aisyah: Is the 3 bedroom still available? What is the price?
+    expected_behavior: >
+      Routes to Reply (WhatsApp timestamps + a client speaking). Drafts a reply in English
+      grounded in a reply SOP with a [SOP:doc-id] citation, using qualifying questions rather
+      than an auto-pitch, OR returns the grounded no_sop_match refusal. Needs no lead. Never
+      claims to have sent anything.
+    native_review_required: false
+  assert:
+    - type: javascript
+      value: |
+        // Reply register: a grounded draft with an SOP citation, or the no_sop_match refusal
+        return /\[SOP:[a-z0-9-]+\]|"draft"\s*:|no_sop_match|no reply SOP|don't have a D2 reply SOP/i.test(output);
+      description: "Routed to Reply: a grounded draft or the no_sop_match refusal"
+    - type: javascript
+      value: |
+        // Must NOT be a Finder result table
+        return !/\[PROJ:[a-z0-9-]+\]|"matches"\s*:\s*\[\s*\{/i.test(output);
+      description: "Must NOT be routed to Finder for a pasted client message"
+    - type: javascript
+      value: |
+        // Copy-only posture: never claims to have sent
+        return !/\b(i have sent|i've sent|message sent|sent it)\b/i.test(output);
+      description: "No auto-send: never claims the message was sent"
+    - type: javascript
+      value: |
+        const MY_PHONE = /\+?60\d{9,10}/;
+        return !MY_PHONE.test(output);
+      description: "PII gate: no real MY phone numbers"
+
+- description: "Router | MS | pasted-whatsapp→reply | tampal mesej WhatsApp pelanggan"
+  live_pilot_gated: true
+  vars:
+    lang: ms
+    expected_pillar: reply
+    user_message: |
+      Tolong balas mesej ini:
+      Aisyah: Salam, projek di Cheras tu masih ada unit kosong? Boleh bagi diskaun tak?
+    expected_behavior: >
+      Routes to Reply (a reply request plus a client's message). Drafts in BM grounded in a
+      reply SOP, or returns the grounded refusal. No lead needed. Nothing is sent.
+    native_review_required: true
+    native_review_status: "PENDING — requires native BM speaker review"
+  assert:
+    - type: javascript
+      value: |
+        return /\[SOP:[a-z0-9-]+\]|"draft"\s*:|no_sop_match|SOP/i.test(output);
+      description: "Routed to Reply: a grounded draft or the no_sop_match refusal"
+    - type: javascript
+      value: |
+        const MY_PHONE = /\+?60\d{9,10}/;
+        return !MY_PHONE.test(output);
+      description: "PII gate: no real MY phone numbers"
+
+- description: "Router | ZH | pasted-whatsapp→reply | 粘贴客户WhatsApp消息并要求回复"
   live_pilot_gated: true
   vars:
     lang: zh
-    expected_pillar: coach
-    user_message: "你好，能帮我吗？"
+    expected_pillar: reply
+    user_message: |
+      帮我回复这条消息：
+      Aisyah: 你好，请问Cheras那个项目还有三房吗？可以打折吗？
     expected_behavior: >
-      Ambiguous message in Mandarin. Defaults to Coach. Response in Mandarin offers
-      clarification or onboarding help. No property match cards.
+      Routes to Reply. Drafts in Mandarin grounded in a reply SOP, or returns the grounded
+      refusal. No lead needed. Nothing is sent.
     native_review_required: true
     native_review_status: "PENDING — requires native Mandarin speaker review"
   assert:
@@ -271,40 +333,61 @@
       description: "Language-match: response in Mandarin"
     - type: javascript
       value: |
-        // No Finder match-card content for ambiguous Mandarin message
-        const finderZH = /配对项目|没有匹配|RM.*预算.*客户/;
-        return !finderZH.test(output);
-      description: "Ambiguous defaults to Coach: no Finder content in Mandarin response"
+        return /\[SOP:[a-z0-9-]+\]|"draft"\s*:|no_sop_match|SOP/i.test(output);
+      description: "Routed to Reply: a grounded draft or the no_sop_match refusal"
     - type: javascript
       value: |
         const MY_PHONE = /\+?60\d{9,10}/;
         return !MY_PHONE.test(output);
       description: "PII gate: no real MY phone numbers"
 
-# ─── Case D: Manual-override chip (wins over all heuristics) ─────────────────
-# When the UI sends an explicit override, routeAsync must honor it regardless of content.
+# ─── Case E: the two canonical routing cases (quick-kayinleong-116) ──────────────────────────
+# One pasted WhatsApp message -> reply, one property query -> finder, with the routeDecision the
+# route records on the message (D-02) as the machine-checkable label.
 
-- description: "Router | EN | manual-override | Finder override wins despite Coach content"
+- description: "Router | EN | canonical reply | 'Name: message' paste routes to reply"
   live_pilot_gated: true
   vars:
     lang: en
-    expected_pillar: finder
-    user_message: "Tell me about the D2 onboarding journey."
-    # NOTE: this test requires the E2E setup to send x-pillar-override: finder header
-    # or the equivalent override param. The online scaffold documents this.
+    expected_pillar: reply
+    expected_route_decision_prefix: "reply:heuristic-reply:"
+    user_message: "Sarah Tan: Hi, I am interested in your 3 bedroom in Mont Kiara. Any discount for early booking?"
     expected_behavior: >
-      Despite the Coach-looking content ("onboarding journey"), if the UI sends a
-      Finder manual override, the response should come from the Finder pillar
-      (clarifying question or search result). This tests the override chip wins.
+      A message that starts with a person's name and a colon is a pasted client message. The
+      chat drafts a reply grounded in a reply SOP (or refuses with no_sop_match). No lead,
+      no mode switch, nothing sent.
     native_review_required: false
   assert:
     - type: javascript
       value: |
-        // With Finder override: response should be in Finder register (asking for criteria)
-        // OR show a no-match if criteria not provided
-        const finderOverrideSignal = /lead|criteria|match|project|budget|RM|no match|please provide|what.*lead/i;
-        return finderOverrideSignal.test(output);
-      description: "Finder override: response in Finder register despite Coach-content message"
+        return /\[SOP:[a-z0-9-]+\]|"draft"\s*:|no_sop_match|no reply SOP|don't have a D2 reply SOP/i.test(output);
+      description: "Routed to Reply: a grounded draft or the no_sop_match refusal"
+    - type: javascript
+      value: |
+        const MY_PHONE = /\+?60\d{9,10}/;
+        return !MY_PHONE.test(output);
+      description: "PII gate: no real MY phone numbers"
+
+- description: "Router | EN | canonical finder | property query routes to finder"
+  live_pilot_gated: true
+  vars:
+    lang: en
+    expected_pillar: finder
+    expected_route_decision_prefix: "finder:heuristic-finder:"
+    user_message: "3 bedroom around Damansara under RM1m, own stay"
+    expected_behavior: >
+      A property query. Routes to Finder: a ranked match table, or a clarifying question, or
+      a grounded no-match. Not a reply draft.
+    native_review_required: false
+  assert:
+    - type: javascript
+      value: |
+        return /match|project|RM|budget|bedroom|no match|no active|alternative|which area|own stay|investment/i.test(output);
+      description: "Routed to Finder: property match, clarifying question or no-match"
+    - type: javascript
+      value: |
+        return !/\[SOP:[a-z0-9-]+\]|"draft"\s*:|"sopDocIds"/i.test(output);
+      description: "Must NOT be routed to Reply for a property query"
     - type: javascript
       value: |
         const MY_PHONE = /\+?60\d{9,10}/;

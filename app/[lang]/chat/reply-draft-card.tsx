@@ -69,8 +69,6 @@ interface ReplyDraftCardProps {
   output: ReplyOutput
   /** The de-pseudonymized-for-display incoming WhatsApp paste the agent holds. */
   incoming: string
-  /** The lead this reply is for (required — D-07; the UI blocks dispatch without it). */
-  leadId: string
   /** A stable id for this draft turn (used to correlate the replyEdits row). */
   draftId: string
   /** The agent's language for this turn (carried into the captureReplyEdit write). */
@@ -86,7 +84,6 @@ type DraftCategory = 'coldProspect' | 'objectionHandling' | 'financing'
 export function ReplyDraftCard({
   output,
   incoming,
-  leadId,
   draftId,
   lang,
   className,
@@ -141,7 +138,6 @@ export function ReplyDraftCard({
       <DraftBody
         draft={draft}
         incoming={incoming}
-        leadId={leadId}
         draftId={draftId}
         lang={lang}
         className={className}
@@ -167,13 +163,12 @@ export function ReplyDraftCard({
 interface DraftBodyProps {
   draft: NonNullable<ReplyOutput['draft']>
   incoming: string
-  leadId: string
   draftId: string
   lang: 'en' | 'ms' | 'zh'
   className?: string
 }
 
-function DraftBody({ draft, incoming, leadId, draftId, lang, className }: DraftBodyProps) {
+function DraftBody({ draft, incoming, draftId, lang, className }: DraftBodyProps) {
   const t = useTranslations('chat')
 
   // Controlled draft text — THIS is the edit-capture surface (D-18). Seeded with
@@ -206,7 +201,6 @@ function DraftBody({ draft, incoming, leadId, draftId, lang, className }: DraftB
 
     try {
       await captureReplyEdit({
-        leadId,
         draftId,
         sopDocIds: draft.sopDocIds,
         originalDraft: draft.text,
@@ -221,7 +215,7 @@ function DraftBody({ draft, incoming, leadId, draftId, lang, className }: DraftB
     setCopied(true)
     setCopiedAt(Date.now())
     toast.success(t('copied'))
-  }, [draft.text, draft.sopDocIds, leadId, draftId, lang, t, value])
+  }, [draft.text, draft.sopDocIds, draftId, lang, t, value])
 
   // ── Thumbs-down handler — FEEDBACK, never egress (HR-1 preserved). ─────────
   const handleThumbsDown = useCallback(async () => {
@@ -230,7 +224,6 @@ function DraftBody({ draft, incoming, leadId, draftId, lang, className }: DraftB
     const text = textareaRef.current?.value ?? value
     try {
       await captureReplyEdit({
-        leadId,
         draftId,
         sopDocIds: draft.sopDocIds,
         originalDraft: draft.text,
@@ -243,7 +236,7 @@ function DraftBody({ draft, incoming, leadId, draftId, lang, className }: DraftB
       // Feedback failed — revert the pressed state so the agent can retry.
       setThumbsDownSent(false)
     }
-  }, [thumbsDownSent, draft.text, draft.sopDocIds, leadId, draftId, lang, t, value])
+  }, [thumbsDownSent, draft.text, draft.sopDocIds, draftId, lang, t, value])
 
   // ── Copied state — terminal for the send path (HR-2). No "sent" state. ─────
   if (copied) {

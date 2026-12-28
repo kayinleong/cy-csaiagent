@@ -7,7 +7,7 @@
  *   3. ratelimit.check is called BEFORE assertRedacted/streamText (cost gate before spend)
  *   4. assertRedacted is called before streamText (PDPA gate before model call)
  *   5. after(() => audit.log()) is called for the audit write
- *   6. No hard-coded model ID — modelFor is called with 'finder'
+ *   6. No hard-coded model ID — modelFor is called with the routed pillar ('finder' here)
  *   7. Unauthenticated request returns 401
  *   8. Rate-limited request returns 429
  *
@@ -27,10 +27,9 @@ const mocks = vi.hoisted(() => {
   const mockPseudonymize = vi.fn()
   const mockAuditLog = vi.fn(async () => {})
   const mockRoute = vi.fn()
-  // quick-111: the route no longer calls routeAsync; it is mocked only so a test can assert that.
-  // Historical default:
-  // coach pillar so these load-bearing tests exercise the streaming/gate path.
-  const mockRouteAsync = vi.fn(async () => ({ pillar: 'coach', reason: 'heuristic-coach' }))
+  // quick-kayinleong-116: the route routes each turn through routeAsync (finder | reply).
+  // Default: finder, so these load-bearing tests exercise the streaming/gate path.
+  const mockRouteAsync = vi.fn(async () => ({ pillar: 'finder', reason: 'heuristic-finder:keyword' }))
   const mockModelFor = vi.fn()
   const mockStreamText = vi.fn()
   const mockAppendMessage = vi.fn(async () => 'msg-id-001')
@@ -102,24 +101,10 @@ vi.mock('@/src/memory', () => ({
   // quick-033: a provided cid resolves via ensureConversationOwned (separate sessions);
   // echo the cid so the route persists under it.
   ensureConversationOwned: vi.fn(async (_uid: string, cid: string) => cid),
-  // 03-07: finder-slot helpers imported by the route (only called on the finder path)
-  readFinderSlot: vi.fn(async () => null),
-  mergeFinderCriteria: vi.fn((_a, _b) => ({})),
 }))
 
-vi.mock('@/src/agents/coach', () => ({
-  coachAgent: {
-    systemPrompt: 'You are a D2 coach.',
-    // 02-04 added buildSystemPrompt() (journey-context injection); the route's coach
-    // branch now calls it (03-07). Mock it so the route reaches the streaming path.
-    buildSystemPrompt: vi.fn(() => 'You are a D2 coach.'),
-    outputSchema: {},
-    makeTools: vi.fn(() => ({ retrieveKnowledge: {} })),
-  },
-}))
-
-// 03-07: the route imports finderAgent at module top; mock it so the import resolves
-// (the coach-path tests below never invoke the finder branch).
+// 03-07: the route imports finderAgent at module top; mock it so the import resolves.
+// The reply agent is not mocked: these tests always route to finder.
 vi.mock('@/src/agents/finder', () => ({
   finderAgent: {
     buildSystemPrompt: vi.fn(() => 'You are a D2 finder.'),
@@ -186,8 +171,9 @@ beforeEach(() => {
   // Default: assertRedacted passes
   mocks.mockAssertRedacted.mockReturnValue(undefined)
 
-  // Default: router routes to coach
-  mocks.mockRoute.mockReturnValue({ pillar: 'coach', reason: 'phase-1-single-pillar' })
+  // Default: the (sync) router is unused by the route; routeAsync defaults to finder above.
+  mocks.mockRoute.mockReturnValue({ pillar: 'finder', reason: 'heuristic-finder:keyword' })
+  mocks.mockRouteAsync.mockResolvedValue({ pillar: 'finder', reason: 'heuristic-finder:keyword' })
 
   // Default: modelFor returns a mock model object
   mocks.mockModelFor.mockResolvedValue({ modelId: 'mock-model' })
@@ -294,7 +280,7 @@ describe('Test 3: assertRedacted called before streamText (PDPA gate before mode
   })
 })
 
-// ─── Test 4: modelFor called with 'finder' (the only pillar — quick-kayinleong-111) ────────────────────────────────────
+// ─── Test 4: modelFor called with the routed pillar ('finder' here) ───────────────────────
 
 describe('Test 4: modelFor called with the Finder pillar — no hard-coded model ID', () => {
   it('calls modelFor with the pillar name to resolve the model from Remote Config', async () => {
@@ -302,7 +288,7 @@ describe('Test 4: modelFor called with the Finder pillar — no hard-coded model
     await POST(req)
 
     expect(mocks.mockModelFor).toHaveBeenCalledWith('finder')
-    expect(mocks.mockRouteAsync).not.toHaveBeenCalled()
+    expect(mocks.mockRouteAsync).toHaveBeenCalledTimes(1)
   })
 })
 

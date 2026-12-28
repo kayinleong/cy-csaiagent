@@ -127,4 +127,33 @@ describe('captureReplyEdit (REPLY-09 / ADMIN-06 producer) — GREEN since Plan 0
     // agentUid comes from the verified token, never the args (T-02-31).
     expect(written.agentUid).toBe('agent-001')
   })
+  // (e) quick-kayinleong-116: no lead in the chat any more — leadId is optional and stays absent
+  it('writes a row with NO leadId (the chat has no lead) and the signal fields intact', async () => {
+    const result = await captureReplyEdit({
+      draftId: 'draft-005',
+      sopDocIds: ['s1'],
+      originalDraft: 'hello',
+      editedFinal: 'hello there',
+      lang: 'en',
+    })
+
+    expect(result.ok).toBe(true)
+    expect(mockAdd).toHaveBeenCalledTimes(1)
+    const written = mockAdd.mock.calls[0][0] as Record<string, unknown>
+    expect('leadId' in written).toBe(false) // absent, never persisted as ''/undefined
+    expect(written).toMatchObject({ draftId: 'draft-005', sopDocIds: ['s1'], agentUid: 'agent-001' })
+    expect(typeof written.editRatio).toBe('number')
+  })
+
+  it('still writes leadId when a caller supplies one (older callers, existing rows)', async () => {
+    await captureReplyEdit({
+      leadId: 'lead-001',
+      draftId: 'draft-006',
+      sopDocIds: ['s1'],
+      originalDraft: 'a',
+      editedFinal: 'a',
+      lang: 'en',
+    })
+    expect((mockAdd.mock.calls[0][0] as Record<string, unknown>).leadId).toBe('lead-001')
+  })
 })

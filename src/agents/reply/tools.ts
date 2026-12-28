@@ -1,14 +1,13 @@
 /**
  * src/agents/reply/tools.ts — AI SDK tools for the D2 Reply Assistant agent.
  *
- * Tools (all READ-ONLY — no Firestore writes inside any tool execute):
+ * Tools (all READ-ONLY — no Firestore writes inside any tool execute; quick-kayinleong-116
+ * removed the per-lead context tool, drafting needs no lead):
  *   1. makeRetrieveReplySopTool  — wraps rag.retrieve({ pillar:'reply' }) → SOP context + [SOP:] citations
  *   2. makeFetchVoiceSamplesTool — reads the curated org-voice KB doc (D-12) — whole-doc, no vector search
- *   3. makeFetchLeadContextTool  — wraps readReplySlot(leadId) → recent reply context for the lead
  *
  * Security (TSD §3.3, T-04-TOOLWRITE, Pitfall 23/36):
  *   - Tools are READ-ONLY: no Firestore mutations (no set/add/update) inside execute().
- *   - replySlot write happens in the route onFinish (Plan 06) — NEVER inside a tool.
  *   - replyEdits write happens in a Server Action (Plan 07) — NEVER inside a tool.
  *   - Tools authenticate as the service account via adminDb (kbDocs/kbChunks: signed-in tenant read).
  *
@@ -24,8 +23,6 @@ import { z } from 'zod'
 import { retrieve, buildCitations, isRetrievalMiss } from '@/src/rag'
 import type { RetrievalResult } from '@/src/rag'
 import { kbDocsRef, kbChunksRef } from '@/src/firebase/collections'
-import { readReplySlot } from '@/src/memory/leadContext'
-import type { ReplySlot } from '@/src/memory/leadContext'
 
 // ─── Tool result types ────────────────────────────────────────────────────────
 
@@ -50,12 +47,6 @@ export interface VoiceSamplesResult {
   voiceDocId: string | null
   /** Concatenated voice-doc chunk text (empty when no voice doc is published). */
   voiceText: string
-}
-
-/** Returned by fetchLeadContext. */
-export interface LeadContextResult {
-  /** The stored ReplySlot for this lead, or null on first touch. */
-  replySlot: ReplySlot | null
 }
 
 // ─── 1. makeRetrieveReplySopTool ──────────────────────────────────────────────
@@ -159,35 +150,6 @@ export function makeFetchVoiceSamplesTool() {
         .join('\n\n')
 
       return { voiceDocId, voiceText }
-    },
-  })
-}
-
-// ─── 3. makeFetchLeadContextTool ──────────────────────────────────────────────
-
-/**
- * AI SDK tool that returns the recent reply context for a lead (READ-ONLY).
- *
- * Wraps readReplySlot(leadId) (mirrors coach getCurrentCheckpoint wrapping a read).
- * Per-lead isolation (REPLY-03 / SC2): the slot is keyed by leadId, so this never
- * returns another lead's content. Returns { replySlot: null } when no leadId is in
- * scope or the lead has no stored reply context yet (first touch).
- *
- * @param leadId  The current lead ID — injected via closure at invocation time.
- */
-export function makeFetchLeadContextTool(leadId?: string) {
-  return tool({
-    description:
-      'Get the recent reply context for the current lead (last classification + draft). ' +
-      'Use this to stay consistent across turns for the same lead.',
-    inputSchema: z.object({}),
-    execute: async (): Promise<LeadContextResult> => {
-      // READ-ONLY: reads the replySlot for THIS lead only — no Firestore writes.
-      if (!leadId) {
-        return { replySlot: null }
-      }
-      const replySlot = await readReplySlot(leadId)
-      return { replySlot }
     },
   })
 }

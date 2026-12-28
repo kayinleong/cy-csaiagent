@@ -2,22 +2,21 @@
  * src/agents/reply/index.ts — D2 Reply Assistant agent.
  *
  * Exports `replyAgent` which is invoked THROUGH the router (D-01/D-02, Plan 06):
- *   const { pillar } = await routeAsync(messages, { override })
+ *   const { pillar } = await routeAsync(messages, { redactedMessages })
  *   if (pillar === 'reply') {
- *     const systemPrompt = replyAgent.buildSystemPrompt({ replySlot, incoming, voiceSamples, leadId })
- *     const tools = replyAgent.makeTools(userLang, agentUid, leadId)
+ *     const systemPrompt = replyAgent.buildSystemPrompt({ incoming, voiceSamples }) // incoming is PDPA-redacted
+ *     const tools = replyAgent.makeTools(userLang, agentUid)
  *     // Pass systemPrompt + tools to streamText (route handler owns streaming + model resolution)
  *   }
  *
  * Mirrors finderAgent (src/agents/finder/index.ts) exactly:
- *   - buildSystemPrompt(options?) → system prompt with optional lead/voice context
- *   - makeTools(userLang, agentUid?, leadId?) → read-only tool set
+ *   - buildSystemPrompt(options?) → system prompt with the redacted inbound + optional voice context
+ *   - makeTools(userLang, agentUid?) → read-only tool set
  *   - outputSchema → ReplyOutputSchema (for route streamText experimental_output)
  *   - run(args) → offline/test path with an injected SOP-retrieval result
  *
  * Three load-bearing behaviors:
  *   1. Tools are READ-ONLY — no Firestore writes inside tool execute (T-04-TOOLWRITE).
- *      The replySlot write happens in the route's onFinish (Plan 06), NOT in a tool.
  *      The replyEdits write happens in a Server Action (Plan 07), NOT in a tool.
  *   2. Grounded refusal — when retrieveReplySop returns no_sop_match, run() emits a
  *      ReplyOutput with `noSopMatch` and NO draft. Never a fabricated SOP (D-11).
@@ -31,11 +30,7 @@
  */
 
 import { buildReplySystemPrompt, REPLY_SYSTEM_PROMPT } from './prompt'
-import {
-  makeRetrieveReplySopTool,
-  makeFetchVoiceSamplesTool,
-  makeFetchLeadContextTool,
-} from './tools'
+import { makeRetrieveReplySopTool, makeFetchVoiceSamplesTool } from './tools'
 import { ReplyOutputSchema } from './schema'
 import type { ReplyOutput } from './schema'
 
@@ -67,8 +62,6 @@ export interface ReplyRunArgs {
   userLang: 'en' | 'ms' | 'zh'
   /** The authenticated agent's UID. */
   agentUid: string
-  /** Lead ID — used for the replySlot write in onFinish (route). Required for Reply turns (D-07). */
-  leadId?: string
   /** The inbound classification (cold-prospect / objection / financing / other). */
   classification?: ReplyClassification
   /** Injected retrieveReplySop result for the offline/test path (bypasses the live tool call). */
@@ -88,8 +81,8 @@ export interface ReplyRunResult {
  * The Reply Assistant agent singleton.
  *
  * Mirrors finderAgent shape exactly:
- *   - buildSystemPrompt(options?) → system prompt with optional lead/voice context
- *   - makeTools(userLang, agentUid?, leadId?) → read-only tool set
+ *   - buildSystemPrompt(options?) → system prompt with the redacted inbound + optional voice context
+ *   - makeTools(userLang, agentUid?) → read-only tool set
  *   - outputSchema → ReplyOutputSchema
  *   - run(args) → offline/test path with an injected SOP-retrieval result
  *
@@ -98,22 +91,20 @@ export interface ReplyRunResult {
  */
 export const replyAgent = {
   /**
-   * Base system prompt (no lead/voice context).
-   * Use buildSystemPrompt() in production to inject replySlot + voice context.
+   * Base system prompt (no incoming message / voice context).
+   * Use buildSystemPrompt() in production to inject the redacted inbound + voice context.
    */
   systemPrompt: REPLY_SYSTEM_PROMPT,
 
   /**
-   * Build a lead-context- and voice-aware system prompt.
-   * Call this at invocation time with the stored replySlot + curated voice text.
+   * Build a voice-aware system prompt carrying the pasted inbound.
+   * `incoming` MUST be the PDPA-pseudonymized text (never the raw paste): it is sent to the model.
    *
-   * @param options  Optional runtime context (replySlot, incoming, voiceSamples, leadId).
+   * @param options  Optional runtime context (incoming, voiceSamples).
    */
   buildSystemPrompt(options?: {
-    replySlot?: Record<string, unknown>
     incoming?: string
     voiceSamples?: string
-    leadId?: string
   }): string {
     return buildReplySystemPrompt(options)
   },
@@ -126,16 +117,14 @@ export const replyAgent = {
    *
    * @param userLang  Injected via closure so tools can localise descriptions.
    * @param agentUid  The authenticated agent's UID (for audit / future tool needs).
-   * @param leadId    The current lead ID (scopes fetchLeadContext to this lead — REPLY-03).
    */
-  makeTools(userLang: 'en' | 'ms' | 'zh', agentUid?: string, leadId?: string) {
+  makeTools(userLang: 'en' | 'ms' | 'zh', agentUid?: string) {
     // agentUid is available for future tool needs.
     void agentUid
 
     return {
       retrieveReplySop: makeRetrieveReplySopTool(userLang),
       fetchVoiceSamples: makeFetchVoiceSamplesTool(),
-      fetchLeadContext: makeFetchLeadContextTool(leadId),
     }
   },
 
@@ -170,8 +159,7 @@ export const replyAgent = {
  *   - SOP miss (found:false)→ grounded noSopMatch refusal (no draft, never invents)
  *   - SOP hit (found:true) → a draft grounded in the returned SOP doc IDs
  *
- * Per-lead isolation (REPLY-03 / SC2): the draft is built ONLY from the current turn's
- * messages + injected SOP result — it never references another lead's content.
+ * The draft is built ONLY from the current turn's messages + injected SOP result.
  */
 function buildOutputFromSopResult(args: ReplyRunArgs): ReplyOutput {
   const { injectedSopResult, ambiguous, classification, messages } = args
@@ -236,7 +224,7 @@ function buildOutputFromSopResult(args: ReplyRunArgs): ReplyOutput {
  * the reply per the SOP. The live streaming path produces the real model-authored draft;
  * this offline builder produces a deterministic, grounded, classification-correct stand-in.
  *
- * Per-lead isolation: built only from THIS turn's inputs.
+ * Built only from THIS turn's inputs.
  */
 function buildDraftText(
   classification: ReplyClassification,

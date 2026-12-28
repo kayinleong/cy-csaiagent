@@ -1,4 +1,7 @@
 # evals/gold/reply-objection.yaml — Reply objection-handling gold set (Phase 4, REPLY-06)
+# quick-kayinleong-116: lead-free. The chat has no lead and no mode switch; the promptfoo provider sends
+# only {messages, cid}, and each prompt below is detected as a pasted client message / reply request by
+# the router (heuristicChatPillar -> reply), so no leadId or override is needed or sent.
 #
 # Objection-handling inbound pastes (price / competitor / timing) → the drafted reply
 # acknowledges the objection and reframes value, grounded in an objection-handling reply

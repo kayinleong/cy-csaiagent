@@ -3,7 +3,8 @@
 /**
  * app/[lang]/chat/chat-shell.tsx — Client island bridging all chat surface components.
  *
- * This is the root client component for the chat surface. It owns:
+ * This is the root client component for the chat surface (one automatic Finder + Reply chat,
+ * no mode switch, no lead). It owns:
  *   - Disclosure modal gate (first-run AI disclosure — CHAT-05)
  *   - Active conversation ID (cid) state (D-01 / CHAT-02 / CHAT-07)
  *   - Language override state (CHAT-08 — propagated to ChatInput → POST body)
@@ -138,6 +139,13 @@ export function ChatShell({ placeholder, sendLabel }: ChatShellProps) {
         if (cancelled || !clientAuth.currentUser) return
         const history = await loadConversationMessages(storedCid, hiddenLabel)
         if (cancelled) return
+        // Nothing to restore: the remembered thread no longer exists (its conversation was
+        // deleted, e.g. a data cleanup) or was never written to. Stay on the fresh thread
+        // minted above, with no toast and no retry. The persist effect has already replaced
+        // the stale id in localStorage with the fresh one, so a refresh does not look again
+        // (quick-kayinleong-116). The server also copes if this id ever reaches it:
+        // ensureConversationOwned creates a missing conversation instead of failing.
+        if (history.length === 0) return
         // Set the transcript and the cid together, in one commit — ChatInput's re-seed
         // effect keys on [conversationId, initialMessages], so splitting them across
         // commits can clobber an in-flight stream.
@@ -187,9 +195,16 @@ export function ChatShell({ placeholder, sendLabel }: ChatShellProps) {
   }
 
   // Tapping a hero suggestion card (or a Finder row's "Details" button): dispatch its prompt.
-  // Every turn goes to the Finder (quick-kayinleong-111), so there is no pillar to carry.
+  // The server picks Finder or Reply from the message itself (quick-kayinleong-116), so there
+  // is no pillar to carry.
   const handleSuggestion = (prompt: string) => {
     setSubmittedSuggestion({ id: Date.now(), text: prompt })
+  }
+
+  // The "paste a WhatsApp message" card: seed the input and wait for the paste (the server then
+  // detects the pasted message and routes it to Reply; there is no lead to pick).
+  const handlePrefill = (text: string) => {
+    setSubmittedSuggestion({ id: Date.now(), text, prefill: true })
   }
 
   return (
@@ -217,7 +232,7 @@ export function ChatShell({ placeholder, sendLabel }: ChatShellProps) {
 
       {/* ── Message list — flex-1, scrollable (hero when empty) ─────────────── */}
       {messages.length === 0 && !isStreaming ? (
-        <HeroEmptyState onSuggestion={handleSuggestion} />
+        <HeroEmptyState onSuggestion={handleSuggestion} onPrefill={handlePrefill} />
       ) : (
         <MessageList
           messages={messages}

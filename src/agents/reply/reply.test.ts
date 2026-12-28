@@ -21,7 +21,8 @@
  *   - per-classification: cold-prospect / objection / financing draft shapes
  *   - ReplyOutputSchema.parse enforces the XOR invariant
  *   - NO Firestore write in any tool execute() (read-only tools; Pitfall 23/36)
- *   - parallel-lead isolation (REPLY-03 / SC2): Lead B's draft never contains Lead A content
+ *   - quick-kayinleong-116: no lead. The draft is built from the turn's own messages + SOP result;
+ *     there is no per-lead memory tool and nothing keys on a lead id
  *
  * Synthetic data only — no real PII.
  *
@@ -43,7 +44,6 @@ const SOP_MISS = { found: false, reason: 'no_sop_match' as const }
 const baseRunArgs = {
   userLang: 'en' as const,
   agentUid: 'uid-reply-test-001',
-  leadId: 'lead-reply-001',
 }
 
 // ─── Test 1: hit → grounded draft citing SOP IDs (REPLY-02/05) ────────────────
@@ -182,17 +182,19 @@ describe('ReplyOutputSchema (Plan 04-05)', () => {
 // ─── Test 5: read-only tools — no Firestore write in any execute() ────────────
 
 describe('Reply tools are read-only (Pitfall 23/36, RED until Plan 04-05)', () => {
-  it('replyAgent.makeTools returns retrieveReplySop / fetchVoiceSamples / fetchLeadContext', async () => {
+  it('replyAgent.makeTools returns retrieveReplySop / fetchVoiceSamples and NO lead-context tool', async () => {
     const { replyAgent } = await import('@/src/agents/reply')
-    const tools = replyAgent.makeTools('en', 'uid-reply-test-001', 'lead-reply-001')
+    const tools = replyAgent.makeTools('en', 'uid-reply-test-001')
     expect('retrieveReplySop' in tools).toBe(true)
     expect('fetchVoiceSamples' in tools).toBe(true)
-    expect('fetchLeadContext' in tools).toBe(true)
+    // quick-kayinleong-116 (D1): drafting needs no lead, so the per-lead memory tool is gone.
+    expect('fetchLeadContext' in tools).toBe(false)
+    expect(Object.keys(tools).sort()).toEqual(['fetchVoiceSamples', 'retrieveReplySop'])
   })
 
   it('no reply tool description mentions a write/update/delete (read-only contract)', async () => {
     const { replyAgent } = await import('@/src/agents/reply')
-    const tools = replyAgent.makeTools('en', 'uid-reply-test-001', 'lead-reply-001') as Record<
+    const tools = replyAgent.makeTools('en', 'uid-reply-test-001') as Record<
       string,
       { description?: string }
     >
@@ -205,31 +207,86 @@ describe('Reply tools are read-only (Pitfall 23/36, RED until Plan 04-05)', () =
   })
 })
 
-// ─── Test 6: parallel-lead isolation (REPLY-03 / SC2) ─────────────────────────
+// ─── Test 6: no lead needed (quick-kayinleong-116, D1) ────────────────────────
 
-describe('Reply parallel-lead isolation (REPLY-03 / SC2, RED until Plan 04-05)', () => {
-  it("Lead B's draft never contains Lead A's content (no cross-lead bleed)", async () => {
+describe('Reply drafts without a lead (quick-kayinleong-116)', () => {
+  it('runs with no leadId at all and drafts from the pasted message + SOP result', async () => {
     const { replyAgent } = await import('@/src/agents/reply')
-
-    const leadA = await replyAgent.run({
+    const result = await replyAgent.run({
       ...baseRunArgs,
-      leadId: 'lead-A',
-      messages: [{ role: 'user', content: 'lead said: "I want the SECRET-A-PENTHOUSE in Mont Kiara"' }],
+      messages: [{ role: 'user', content: 'client said: "looking for a starter unit in Cheras"' }],
       classification: 'cold-prospect',
       injectedSopResult: SOP_HIT,
     })
+    expect(result.output.draft?.sopDocIds).toEqual(['sop-cold-001'])
+    expect(result.output.noSopMatch).toBeUndefined()
+  })
 
-    const leadB = await replyAgent.run({
+  it("one run's draft never carries another run's content (nothing is remembered between turns)", async () => {
+    const { replyAgent } = await import('@/src/agents/reply')
+    await replyAgent.run({
       ...baseRunArgs,
-      leadId: 'lead-B',
-      messages: [{ role: 'user', content: 'lead said: "looking for a starter unit in Cheras"' }],
+      messages: [{ role: 'user', content: 'client said: "I want the SECRET-A-PENTHOUSE in Mont Kiara"' }],
       classification: 'cold-prospect',
       injectedSopResult: SOP_HIT,
     })
+    const second = await replyAgent.run({
+      ...baseRunArgs,
+      messages: [{ role: 'user', content: 'client said: "looking for a starter unit in Cheras"' }],
+      classification: 'cold-prospect',
+      injectedSopResult: SOP_HIT,
+    })
+    expect(second.output.draft?.text ?? '').not.toContain('SECRET-A-PENTHOUSE')
+  })
 
-    // Lead B's draft must not leak Lead A's unique marker — drafts are leadId-scoped.
-    expect(leadB.output.draft?.text ?? '').not.toContain('SECRET-A-PENTHOUSE')
-    void leadA
+  it('the system prompt carries the (redacted) inbound and no lead-context section', async () => {
+    const { replyAgent } = await import('@/src/agents/reply')
+    const prompt = replyAgent.buildSystemPrompt({ incoming: 'client said: "hi, is unit A still available?"' })
+    expect(prompt).toContain('hi, is unit A still available?')
+    expect(prompt).not.toContain('Returning Lead Context')
+    expect(prompt).not.toMatch(/leadContext|leadId/)
+  })
+})
+
+// ─── quick-kayinleong-116: the Reply guarantees survive the lead removal ──────
+
+describe('Reply guarantees without a lead: no auto-send, no_sop_match holds', () => {
+  it('is suggestion-only: no tool can send, share or post, and the prompt says nothing is sent', async () => {
+    const { replyAgent } = await import('@/src/agents/reply')
+    const names = Object.keys(replyAgent.makeTools('en', 'uid-reply-test-001'))
+    for (const name of names) expect(name).not.toMatch(/send|share|post|whatsapp|notify|message/i)
+    expect(replyAgent.buildSystemPrompt()).toContain('You never send anything')
+  })
+
+  it('a draft is plain text plus SOP ids: there is no send/recipient field in the output contract', async () => {
+    const { ReplyOutputSchema } = await import('@/src/agents/reply/schema')
+    expect(Object.keys(ReplyOutputSchema.shape).sort()).toEqual(['clarifyingQuestion', 'draft', 'noSopMatch'])
+    const { ReplyDraftSchema } = await import('@/src/agents/reply/schema')
+    expect(Object.keys(ReplyDraftSchema.shape).sort()).toEqual(['sopDocIds', 'text'])
+  })
+
+  it('an SOP miss yields no_sop_match and never a draft', async () => {
+    const { replyAgent } = await import('@/src/agents/reply')
+    const result = await replyAgent.run({
+      ...baseRunArgs,
+      messages: [{ role: 'user', content: 'client said: "can I pay in crypto?"' }],
+      classification: 'other',
+      injectedSopResult: SOP_MISS,
+    })
+    expect(result.output.noSopMatch?.reason).toBe('no_sop_match')
+    expect(result.output.draft).toBeUndefined()
+  })
+
+  it('a "hit" with no citable SOP id is also refused rather than drafted', async () => {
+    const { replyAgent } = await import('@/src/agents/reply')
+    const result = await replyAgent.run({
+      ...baseRunArgs,
+      messages: [{ role: 'user', content: 'client said: "what is the deposit?"' }],
+      classification: 'financing',
+      injectedSopResult: { found: true, citations: [], context: '' },
+    })
+    expect(result.output.noSopMatch?.reason).toBe('no_sop_match')
+    expect(result.output.draft).toBeUndefined()
   })
 })
 

@@ -33,7 +33,11 @@ import { editRatio } from '@/src/reply/diff'
 
 /** Input contract for a single Copy event. uid/role are NOT accepted here (T-02-31). */
 export interface CaptureReplyEditInput {
-  leadId: string
+  /**
+   * Optional: the chat has no lead any more (quick-kayinleong-116). Older rows carry one, so
+   * it is still written when given and left ABSENT otherwise (never persisted as '').
+   */
+  leadId?: string
   draftId: string
   sopDocIds: string[]
   originalDraft: string
@@ -75,7 +79,7 @@ async function getSessionUser(): Promise<Awaited<ReturnType<typeof requireUser>>
  * `seniorCoachId`, and appends one `replyEdits` row via the Admin SDK. Append-only —
  * never updates an existing row. Returns `{ ok:false, error }` on any failure.
  *
- * @param input The Copy event (leadId, draftId, cited SOPs, draft pair, lang, thumbsDown?).
+ * @param input The Copy event (draftId, cited SOPs, draft pair, lang, thumbsDown?).
  */
 export async function captureReplyEdit(
   input: CaptureReplyEditInput,
@@ -109,7 +113,7 @@ export async function captureReplyEdit(
       // tenantId is also stamped by the converter — set explicitly to satisfy the
       // WithFieldValue<ReplyEditDoc> type (mirrors knowledgeGaps writer); idempotent.
       tenantId: TENANT_ID,
-      leadId: input.leadId,
+      ...(input.leadId ? { leadId: input.leadId } : {}),
       draftId: input.draftId,
       sopDocIds: input.sopDocIds,
       originalDraft: input.originalDraft,

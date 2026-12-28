@@ -90,14 +90,24 @@ describe('quick-050: structured output on history-loaded turns', () => {
     expect(msg.finderOutput?.matches).toHaveLength(1)
   })
 
-  it('surfaces a Reply turn as readable prose, NOT as a card', () => {
-    // Deliberate: ReplyDraftCard requires a non-optional leadId that history does not
-    // carry, and its edit-capture would then write rows against an empty lead.
+  it('restores a Reply turn as the draft card, quoting the pasted message before it', () => {
+    // quick-kayinleong-116: this used to assert prose-not-card, because the card needed a lead
+    // id that history does not carry. There is no lead any more, so the card renders.
+    const [, msg] = mapConversationMessages([
+      { id: 'u1', role: 'user', content: 'client said: "is it still available?"', createdAt: new Date(1) },
+      { id: 'm2', role: 'assistant', content: replyJson, routeDecision: 'reply:heuristic-reply:x', createdAt: new Date(2) },
+    ])
+    expect(msg.replyOutput?.draft?.text).toBe('Thanks for reaching out — could I ask your budget?')
+    expect(msg.replyOutput?.draft?.sopDocIds).toEqual(['sop-1'])
+    expect(msg.replyIncoming).toBe('client said: "is it still available?"')
+    expect(msg.finderOutput).toBeUndefined()
+  })
+
+  it('shows a Reply turn that will not decode as prose, never raw JSON', () => {
     const [msg] = mapConversationMessages([
-      { id: 'm2', role: 'assistant', content: replyJson, routeDecision: 'reply:manual-override', createdAt: null },
+      { id: 'm7', role: 'assistant', content: '{"draft":{"text":"Hi there, thanks for', routeDecision: 'reply:x', createdAt: null },
     ])
     expect(msg.replyOutput).toBeUndefined()
-    expect(msg.content).toBe('Thanks for reaching out — could I ask your budget?')
     expect(msg.content).not.toContain('sopDocIds')
   })
 

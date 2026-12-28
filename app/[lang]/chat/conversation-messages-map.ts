@@ -61,6 +61,9 @@ export function mapConversationMessages(
     return a.createdAt.getTime() - b.createdAt.getTime()
   })
 
+  // The pasted message a Reply draft answers is the user turn before it (the card quotes it).
+  let lastUserContent = ''
+
   return sorted
     .filter((r) => r.role === 'user' || r.role === 'assistant')
     .map((r) => {
@@ -74,6 +77,7 @@ export function mapConversationMessages(
         citations: (r.citations ?? []).map((chunkId) => ({ chunkId })),
       }
 
+      if (base.role === 'user') lastUserContent = base.content
       if (base.role !== 'assistant' || !base.content) return base
 
       // The live path decodes structured output using the pillar the SERVER reported
@@ -94,19 +98,14 @@ export function mapConversationMessages(
       }
 
       if (pillar === 'reply') {
-        // Deliberately NOT rendering ReplyDraftCard from history: it requires a non-
-        // optional leadId that history does not carry, and its edit-capture would then
-        // write rows against an empty lead. Surfacing the readable draft text fixes the
-        // raw-JSON symptom without inventing data.
+        // A restored Reply turn renders the same draft card as a live one (quick-kayinleong-116).
+        // That used to be refused because the card needed a lead id that history does not
+        // carry; there is no lead any more, so nothing is missing. The quoted incoming message
+        // is the user turn right before it.
         const replyOutput = decodeReplyOutput(base.content)
-        if (!replyOutput) {
-          const salvaged = salvageStructuredText(base.content)
-          return salvaged ? { ...base, content: salvaged } : base
-        }
-        const readable = replyOutput.draft?.text
-          ?? replyOutput.noSopMatch?.message
-          ?? replyOutput.clarifyingQuestion
-        return readable ? { ...base, content: readable } : base
+        if (replyOutput) return { ...base, replyOutput, replyIncoming: lastUserContent }
+        const salvaged = salvageStructuredText(base.content)
+        return salvaged ? { ...base, content: salvaged } : base
       }
 
       return base

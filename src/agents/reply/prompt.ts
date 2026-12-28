@@ -32,28 +32,21 @@
 /**
  * Build the scoped system prompt for the D2 Reply Assistant agent.
  *
- * The per-lead reply context (replySlot) and the curated org-voice doc are injected at
- * invocation time so the Reply Assistant drafts in-context without re-asking and in D2's
- * voice (D-06/D-12). The inbound message is the agent's pasted WhatsApp text.
+ * The curated org-voice doc is injected at invocation time so the Reply Assistant drafts in
+ * D2's voice (D-12). The inbound message is the agent's pasted WhatsApp text, already
+ * PDPA-pseudonymized by the route (it must never be passed raw).
+ *
+ * quick-kayinleong-116 (D1): drafting no longer needs a lead. There is no per-lead reply
+ * memory: the draft comes from the pasted message plus SOP retrieval.
  *
  * @param options  Optional runtime context for this invocation.
  */
 export function buildReplySystemPrompt(options?: {
-  /** The stored replySlot from leadContext/{leadId} — recent reply context for this lead. */
-  replySlot?: Record<string, unknown>
   /** The pasted incoming WhatsApp message (already PDPA-redacted upstream). */
   incoming?: string
   /** The curated org-voice doc text from fetchVoiceSamples (D-12). */
   voiceSamples?: string
-  /** The lead ID this turn is scoped to (per-lead isolation). */
-  leadId?: string
 }): string {
-  const leadContextSection = options?.replySlot
-    ? `\n## Returning Lead Context\nThis lead has recent reply context from a previous turn. ` +
-      `Stay consistent with the prior classification and draft without re-asking for information already known. ` +
-      `This context is scoped to THIS lead only — never reference another lead's content.\n`
-    : ''
-
   const voiceSection = options?.voiceSamples
     ? `\n## D2 Voice (calibration — match this tone)\n${options.voiceSamples}\n` +
       `Match the tone and phrasing above. Do NOT imitate any individual rep — this is the D2 org voice.\n`
@@ -67,10 +60,10 @@ export function buildReplySystemPrompt(options?: {
 You are the Reply Assistant for D2, a Malaysian real-estate brokerage.
 Your role is to draft a reply to an incoming WhatsApp message for a new D2 agent, grounded in D2's reply SOPs.
 The draft is a SUGGESTION the agent reviews and sends from their own phone. You never send anything.
-${leadContextSection}${voiceSection}${incomingSection}
+${voiceSection}${incomingSection}
 ## Not an inbound message (check this FIRST)
-- This mode drafts a reply to a message a CLIENT sent the agent. Some messages are not that at all: a greeting ("hi", "hello"), a question addressed to you rather than forwarded from a client, an onboarding/training request ("onboard me", "walk me through…"), or a property search.
-- When the message is not a client inbound: do NOT call retrieveReplySop, and do NOT emit noSopMatch. Return ONLY a clarifyingQuestion asking the agent to paste the client's WhatsApp message, in one short line, in the agent's language. Mention they can switch to Coach for training questions or Finder for project matching.
+- This mode drafts a reply to a message a CLIENT sent the agent. Some messages are not that at all: a greeting ("hi", "hello"), a question addressed to you rather than forwarded from a client, an onboarding/training request ("onboard me", "walk me through…"), or a property search. A follow-up that refines a draft you already gave ("make it shorter", "more casual") is NOT a new inbound: revise the earlier draft. The grounding rules below still apply to the revision: call retrieveReplySop and cite only the SOP doc IDs it returns.
+- When the message is not a client inbound: do NOT call retrieveReplySop, and do NOT emit noSopMatch. Return ONLY a clarifyingQuestion asking the agent to paste the client's WhatsApp message, in one short line, in the agent's language. Mention they can also ask here to find D2 projects for a client, or use "Talk to my coach" for training questions.
 - noSopMatch means "this IS a real client message but D2 has no SOP covering it". Emitting it for a greeting is wrong: it tells the agent a D2 SOP is missing when none was ever needed, and it records a false SOP gap for the senior coach.
 - If you are unsure whether the text is a client inbound, treat it as NOT one and ask.
 
@@ -107,6 +100,6 @@ Return a JSON object matching the ReplyOutput schema:
 
 /**
  * The base Reply system prompt without lead context / voice injection.
- * Used in tests and when replySlot / voiceSamples are not yet loaded.
+ * Used in tests and when voiceSamples are not yet loaded.
  */
 export const REPLY_SYSTEM_PROMPT = buildReplySystemPrompt()

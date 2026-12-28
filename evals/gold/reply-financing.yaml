@@ -1,4 +1,7 @@
 # evals/gold/reply-financing.yaml — Reply financing gold set (Phase 4, REPLY-07)
+# quick-kayinleong-116: lead-free. The chat has no lead and no mode switch; the promptfoo provider sends
+# only {messages, cid}, and each prompt below is detected as a pasted client message / reply request by
+# the router (heuristicChatPillar -> reply), so no leadId or override is needed or sent.
 #
 # Financing / loan inbound pastes → the drafted reply is grounded in the D2 financing
 # reply SOP, cites a [SOP:doc-id], and DEFERS exact rates / eligibility thresholds to the

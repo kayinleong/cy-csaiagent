@@ -9,11 +9,12 @@
  *   1. requireUser(req)        → 401 if unauthenticated        (T-01-37)
  *   2. ratelimit.check(uid)    → 429 if over budget            (T-01-39)
  *   3. pseudonymize + assertRedacted → 422 if PII not redacted (T-01-38, T-03-26)
- *   4. pillar = 'finder' always (quick-kayinleong-111; the router is no longer consulted)
- *   5. dispatch: coachAgent or finderAgent (based on pillar)
+ *   4. routeAsync(messages)    → 'finder' or 'reply' (quick-kayinleong-116: heuristic first, the
+ *                                 classifier only when unsure; no lead, no mode switch)
+ *   5. dispatch: finderAgent or replyAgent (based on pillar)
  *   6. streamText(...)         → model call (only reaches here if all gates pass)
- *   7. onFinish: appendMessage (with routeDecision D-02) + finderSlot write (FIND-05/08)
- *              + decrement + after(() => audit.log(...))
+ *   7. onFinish: appendMessage (with routeDecision D-02) + decrement
+ *              + after(() => audit.log(...), recordUsageEvent(...))
  *
  * Load-bearing SSE headers (SPIKE-DEPLOY):
  *   Content-Type: text/event-stream  — set by toUIMessageStreamResponse()
@@ -41,10 +42,10 @@ import * as ratelimit from '@/src/ratelimit'
 import { RateLimitError } from '@/src/ratelimit'
 import { pseudonymize, assertRedacted, PdpaViolationError } from '@/src/audit'
 import * as audit from '@/src/audit'
-import { coachAgent } from '@/src/agents/coach'
+import { routeAsync } from '@/src/router'
 import { finderAgent } from '@/src/agents/finder'
 import { replyAgent } from '@/src/agents/reply'
-import { ReplyOutputSchema, LEAD_REQUIRED_ERROR } from '@/src/agents/reply/schema'
+import { ReplyOutputSchema } from '@/src/agents/reply/schema'
 // Shared decoders — the SAME code the client renders with, so the server-side health
 // check cannot drift from what the agent actually sees (quick-kayinleong-053).
 import {
@@ -64,19 +65,12 @@ import {
   updateMessage,
   ensurePrimaryThread,
   ensureConversationOwned,
-  readFinderSlot,
-  readReplySlot,
-  mergeFinderCriteria,
-  mergeDiscussed,
-  writeLeadSlot,
 } from '@/src/memory'
 import { recordKnowledgeGap } from '@/src/escalation'
 import { detectLang } from '@/src/i18n/detect'
 import type { MessageDoc } from '@/src/firebase/collections'
-import { TENANT_ID, leadsRef, agentProfilesRef } from '@/src/firebase/collections'
+import { TENANT_ID, agentProfilesRef } from '@/src/firebase/collections'
 import type { RetrieveHit } from '@/src/agents/coach/tools'
-import type { FinderSlot, ReplySlot } from '@/src/memory'
-import type { ParsedCriteria } from '@/src/inventory/search'
 import { recordUsageEvent } from '@/src/usage/record'
 import { dayKey } from '@/src/usage/types'
 
@@ -445,33 +439,20 @@ export async function POST(req: Request): Promise<Response> {
   let messages: Array<{ role: 'user' | 'assistant'; content: string }>
   let cid: string
   let langOverride: 'en' | 'ms' | 'zh' | undefined
-  let override: 'coach' | 'finder' | 'reply' | undefined
-  let leadId: string | undefined
   try {
+    // quick-kayinleong-116: there is no pillar override and no lead. The pillar is decided
+    // from the message (GATE 4). An older cached client may still send `override` or `leadId`;
+    // both are ignored: they are not read from the body at all.
     const body = await req.json() as {
       messages?: Array<{ role: 'user' | 'assistant'; content: string }>
       cid?: string
       langOverride?: 'en' | 'ms' | 'zh'
-      override?: 'coach' | 'finder' | 'reply'
-      leadId?: string
     }
     messages = body.messages ?? []
     // langOverride: manual pin from the language-override chip (CHAT-08)
     // Only accept valid locales — discard anything else for security (T-02-12)
     langOverride = (['en', 'ms', 'zh'] as const).includes(body.langOverride as 'en' | 'ms' | 'zh')
       ? (body.langOverride as 'en' | 'ms' | 'zh')
-      : undefined
-    // override: manual pillar chip from the UI — validated against enum (T-03-28)
-    // Only accept 'coach', 'finder', or 'reply' — invalid values are ignored for security.
-    // The allow-list widens for the Reply pillar (Plan 04-06); the invalid→undefined
-    // coercion is PRESERVED exactly (an injected 'admin'/garbage override still drops).
-    override = (['coach', 'finder', 'reply'] as const).includes(body.override as 'coach' | 'finder' | 'reply')
-      ? (body.override as 'coach' | 'finder' | 'reply')
-      : undefined
-    // leadId: the lead this conversation is about — used for finderSlot write
-    // Accept as-is; ownership enforced by Firestore rules (T-03-28)
-    leadId = typeof body.leadId === 'string' && body.leadId.length > 0
-      ? body.leadId
       : undefined
     // cid: use provided value (history navigation) or defer to ensurePrimaryThread below
     cid = body.cid ?? ''
@@ -513,25 +494,10 @@ export async function POST(req: Request): Promise<Response> {
   // Pasted lead criteria (Finder path) and pasted WhatsApp inbounds (Reply path) may
   // contain PII — the gate applies equally.
   //
-  // Lead-name injection (Plan 04-06, RESEARCH §Q3 / T-04-PDPA-route): read the lead's
-  // known name from the lead record whenever a leadId is present, and pass it as
-  // knownNames so replaceNames actually fires (closing the previously-empty `names: []`
-  // hook). This is done defensively for ANY pillar with a leadId (so Finder pastes are
-  // covered too), since routeAsync (GATE 4) runs AFTER this gate — the pillar is not yet
-  // known here. Combined with the Wave-1 IC/email/RM-financial regexes, this tokenizes a
-  // pasted lead name before the cross-border model call. Best-effort: a lead-read failure
-  // must NOT crash the request — the gate still runs with whatever names were resolved.
+  // No lead record any more (quick-kayinleong-116): there is no known client name to inject,
+  // so a pasted name is covered by the phone / IC / email / financial regexes and the
+  // name heuristics inside pseudonymize(). knownNames stays an empty hook.
   const knownNames: string[] = []
-  if (leadId) {
-    try {
-      const leadSnap = await leadsRef().doc(leadId).get()
-      const leadName = leadSnap.data()?.name
-      if (leadName) knownNames.push(leadName)
-    } catch {
-      // Lead-read failure never blocks the gate — knownNames stays as-is (no PII leak;
-      // the request proceeds with phone/IC/email/financial regex coverage still active).
-    }
-  }
   const { redacted, pdpa_redacted } = pseudonymize(
     {
       messages: messages as Array<{ role: string; content: string }>,
@@ -551,24 +517,33 @@ export async function POST(req: Request): Promise<Response> {
     throw err
   }
 
-  // ── GATE 4: pillar decision — ALWAYS the Finder (quick-kayinleong-111) ──────
-  // The chat is Finder-only (agent focus group): every message goes to the property-search
-  // agent. The router is deliberately NOT called any more — routeAsync can spend an LLM
-  // classifier call, and its whole purpose (landing on Coach/Reply) is exactly what must not
-  // happen. `override` is still parsed and validated above so an old cached client that
-  // still sends one keeps working, but it never influences the decision.
-  // "Talk to my coach" is a separate flow (requestHandoff) and is unaffected.
-  void override
-  const pillar = 'finder' as 'coach' | 'finder' | 'reply'
+  // ── GATE 4: pillar decision — Finder or Reply (quick-kayinleong-116, D1) ──────
+  // One automatic chat: a property question goes to the Finder, a pasted WhatsApp message
+  // (or "draft a reply to this") goes to the Reply Assistant. Heuristic first; the LLM
+  // classifier runs only when the heuristic is unsure, and can only answer finder or reply.
+  // Coach is no longer routed ("Talk to my coach" is the separate requestHandoff flow).
+  //
+  // PDPA: the heuristic is local regex and reads the messages as typed (a strict mask would
+  // hide the RM figures it keys on). The CLASSIFIER is a model call, so it is handed the
+  // GATE-3 pseudonymized turns, never the raw text.
+  const decision = await routeAsync(
+    messages.map((m) => ({ role: m.role, content: m.content })),
+    {
+      redactedMessages: (redacted.messages as Array<{ role: string; content: string }>).map(
+        (m) => ({ role: m.role, content: m.content }),
+      ),
+    },
+  )
+  const pillar: 'finder' | 'reply' = decision.pillar
   // routeDecision encodes pillar:reason for observability + eval (D-02, T-03-27)
-  const routeDecision = `${pillar}:finder_only`
+  const routeDecision = `${pillar}:${decision.reason}`
 
   // ── Finder budget carve-out (quick-kayinleong-106) ──────────────────────────
   // The strict GATE-3 result above masks EVERY RM figure, which made a property budget
   // ("RM1.5mil-RM2.5mil") unreadable to the Finder. For the Finder ONLY, re-pseudonymize
   // the same input with financial:'non-budget': budgets/prices pass, but income/loan/bank
   // figures plus names, phones, IC and emails stay tokenized. The strict result is kept for
-  // Reply/Coach and for everything audit-related (hashes only). The gate runs again on the
+  // Reply and for everything audit-related (hashes only). The gate runs again on the
   // result that is actually sent to the model.
   let modelRedacted = redacted
   if (pillar === 'finder') {
@@ -591,21 +566,9 @@ export async function POST(req: Request): Promise<Response> {
     modelRedacted = finderPass.redacted
   }
 
-  // ── Required-leadId fail-closed for the Reply pillar (D-07, T-04-BLEED-route) ─
-  // A Reply turn drafts in the context of ONE specific lead. Drafting against the
-  // wrong (or absent) lead is the worst failure mode — a reply could leak one lead's
-  // context into another's thread. The UI prevents a leadless reply, but the server
-  // MUST also fail closed: return 400 BEFORE streamText so no model spend occurs.
-  // Coach/Finder keep leadId optional — this gate is Reply-only.
-  if (pillar === 'reply' && !leadId) {
-    return new Response(JSON.stringify({ error: LEAD_REQUIRED_ERROR }), {
-      status: 400,
-      headers: { 'Content-Type': 'application/json' },
-    })
-  }
-
   // Snapshot user message content before dispatch/streaming (stable reference used by
-  // the Reply dispatch branch's buildSystemPrompt and by onFinish persistence).
+  // onFinish persistence). NEVER pass this raw text to a model: the Reply dispatch branch
+  // below uses the pseudonymized `redactedInbound` instead.
   const userMessageContent = lastUserMessage?.content ?? ''
 
   // ── Persist the user message BEFORE the model call (quick-kayinleong-046) ───
@@ -807,9 +770,7 @@ export async function POST(req: Request): Promise<Response> {
       role: 'assistant',
       content: body,
       // MessageDoc.citations is a string[] of chunk IDs (not {chunkId} objects).
-      citations:
-        extra?.citations ??
-        (pillar === 'coach' ? Array.from(new Set(grounding.citations)) : []),
+      citations: extra?.citations ?? [],
       // Mark an incomplete turn in the observable routeDecision (D-02) rather than in
       // the content, so the agent is not shown scaffolding but the transcript is honest.
       routeDecision: outcome === 'ok' ? routeDecision : `${routeDecision}:${outcome}`,
@@ -847,73 +808,31 @@ export async function POST(req: Request): Promise<Response> {
   }
 
   // ── Dispatch: build agent system prompt + tools based on pillar ──────────────
-  // Phase 3 adds the Finder branch alongside the existing Coach branch.
-  // Phase 4 (Plan 04-06) adds the Reply branch as a third dispatch arm.
-  // Each branch resolves its own system prompt, tools, and model (never hard-coded).
+  // Finder or Reply (quick-kayinleong-116). Each branch resolves its own system prompt,
+  // tools, and model (never hard-coded). Neither keeps per-lead memory: there is no lead.
   let agentSystemPrompt: string
   let agentTools:
-    | ReturnType<typeof coachAgent.makeTools>
     | ReturnType<typeof finderAgent.makeTools>
     | ReturnType<typeof replyAgent.makeTools>
-  // finderSlotForBuild: stored finderSlot to inject into the Finder system prompt
-  let storedFinderSlot: FinderSlot | null = null
-  // mergedCriteria: criteria to write back to finderSlot in onFinish (FIND-08)
-  let mergedCriteria: ParsedCriteria | null = null
-  // storedReplySlot: stored replySlot to inject into the Reply system prompt (REPLY-03)
-  let storedReplySlot: ReplySlot | null = null
-  // replyClassification: inbound classification for this reply turn — written to replySlot
-  let replyClassification: ReplySlot['classification'] = 'other'
+
+  // The turns that actually go to the model, pseudonymized at GATE 3 (strict mask for Reply,
+  // the budget carve-out for Finder).
+  const redactedMessages = modelRedacted.messages as Array<{ role: 'user' | 'assistant'; content: string }>
 
   if (pillar === 'finder') {
-    // Read the stored finderSlot for re-rank-without-re-typing (FIND-08, SC2)
-    if (leadId) {
-      storedFinderSlot = await readFinderSlot(leadId)
-      if (storedFinderSlot) {
-        // Merge the stored criteria with anything implicit in the current turn.
-        // The merged criteria are injected into the system prompt so the Finder
-        // uses the lead's full expressed preferences, not just the current turn.
-        // The actual delta (from the turn's parsed criteria) is extracted post-turn
-        // in onFinish and written back to the slot. Here we pass the stored criteria
-        // as a baseline — FIND-08: no re-typing needed for unchanged fields.
-        mergedCriteria = mergeFinderCriteria(storedFinderSlot.criteria, {})
-      }
-    }
-
-    agentSystemPrompt = finderAgent.buildSystemPrompt({
-      // Cast FinderSlot to Record<string, unknown> for the system prompt builder
-      // (the builder only reads it for context injection; no structural mutation)
-      leadContext: storedFinderSlot ? (storedFinderSlot as unknown as Record<string, unknown>) : undefined,
-    })
-    agentTools = finderAgent.makeTools(userLang, uid, leadId, finderRowSink)
-  } else if (pillar === 'reply') {
-    // Reply branch (Plan 04-06) — mirrors the Finder branch shape.
-    // leadId is GUARANTEED present here (the required-leadId fail-closed gate above
-    // returns 400 for a leadless reply), but we still guard the read defensively.
-    if (leadId) {
-      // Read the stored replySlot for per-lead reply-context recall (REPLY-03 / SC2).
-      // Keyed by leadId — reading lead-B never returns lead-A content (parallel-lead
-      // isolation is structural).
-      storedReplySlot = await readReplySlot(leadId)
-      // Carry the prior classification forward as the default for this turn; the live
-      // tool loop refines it. (Offline/test path leaves it at the stored or 'other'.)
-      if (storedReplySlot?.classification) {
-        replyClassification = storedReplySlot.classification
-      }
-    }
-
-    agentSystemPrompt = replyAgent.buildSystemPrompt({
-      // The builder reads the slot for context injection only (no structural mutation).
-      replySlot: storedReplySlot ? (storedReplySlot as unknown as Record<string, unknown>) : undefined,
-      // Pass the current inbound so the agent can draft against it; the voice doc is
-      // fetched by the fetchVoiceSamples tool during the loop (one retrieval path).
-      incoming: userMessageContent,
-      leadId,
-    })
-    agentTools = replyAgent.makeTools(userLang, uid, leadId)
+    agentSystemPrompt = finderAgent.buildSystemPrompt()
+    agentTools = finderAgent.makeTools(userLang, uid, undefined, finderRowSink)
   } else {
-    // Coach branch — unchanged from Phase 1/2
-    agentSystemPrompt = coachAgent.buildSystemPrompt()
-    agentTools = coachAgent.makeTools(userLang)
+    // Reply branch — drafts from the pasted message plus SOP retrieval. The pasted message
+    // is embedded in the SYSTEM prompt, so it must be the REDACTED text: the raw paste carries
+    // the client's name and phone number, and the gate above only covers `messages`.
+    const redactedInbound =
+      redactedMessages.filter((m) => m.role === 'user').at(-1)?.content ?? ''
+    agentSystemPrompt = replyAgent.buildSystemPrompt({
+      // The voice doc is fetched by the fetchVoiceSamples tool during the loop (one retrieval path).
+      incoming: redactedInbound,
+    })
+    agentTools = replyAgent.makeTools(userLang, uid)
   }
 
   // ── Resolve model ID from Remote Config ─────────────────────────────────────
@@ -925,8 +844,6 @@ export async function POST(req: Request): Promise<Response> {
   // GATE 3 (assertRedacted) has ALREADY run — this is the only model call.
   // onFinish persists BOTH the user and assistant messages with routeDecision,
   // writes the finderSlot for Finder turns (FIND-05/08), and triggers audit.
-  const redactedMessages = modelRedacted.messages as Array<{ role: 'user' | 'assistant'; content: string }>
-
   const result = streamText({
     model,
     system: agentSystemPrompt,
@@ -1100,11 +1017,11 @@ export async function POST(req: Request): Promise<Response> {
         })
       }
 
-      // ── Extract citation chunk IDs from tool results (Coach path) ─────────
-      // AI SDK v5 exposes tool results on the finish payload via `steps[*].toolResults`.
-      // For the Coach path: map retrieveKnowledge tool results into citationIds.
-      // For the Finder path: citations come from projectIds (separate extraction below).
-      const citationIds = pillar === 'coach' ? extractCitationChunkIds(final) : []
+      // ── KB chunk citations ────────────────────────────────────────────────
+      // Neither routed pillar cites KB chunks (the Coach retrieval tools are not wired into
+      // the chat any more; the Reply draft carries its own SOP doc IDs in the envelope), so
+      // the persisted citations stay empty.
+      const citationIds: string[] = []
 
       // ── Structured-output health check (quick-kayinleong-053) ─────────────
       // The agent asked for a guardrail that runs in real time. This is the observability
@@ -1153,111 +1070,44 @@ export async function POST(req: Request): Promise<Response> {
       // Enrichment now lives in the writer (quick-kayinleong-072) so that every checkpoint
       // gets it, not just this one.
       await persistAssistantOnce(fullTurnText(final), 'ok', {
-        citations: citationIds, // real KB chunk IDs (coach) or [] (finder)
+        citations: citationIds,
         tokens: final.usage.totalTokens ?? 0,
       })
 
-      // ── Finder: write finderSlot in onFinish (FIND-05/08) ────────────────
-      // Only for Finder turns with a leadId — agent-scoped slot write (T-03-28).
-      // Anti-pattern avoided: finderSlot write is in onFinish (NOT inside a tool).
-      if (pillar === 'finder' && leadId) {
-        const newProjectIds = extractFinderProjectIds(final)
-        const prevDiscussed = storedFinderSlot?.discussedProjectIds ?? []
-        const discussedProjectIds = mergeDiscussed(prevDiscussed, newProjectIds)
-
-        // Use mergedCriteria (if a slot existed) or a baseline empty-ish criteria
-        // object. The actual criteria parsing happens inside the Finder agent's
-        // tool loop — onFinish writes back the accumulated state.
-        const criteriaToWrite: ParsedCriteria = mergedCriteria ?? (storedFinderSlot?.criteria ?? {
-          segment: 'unknown',
-          priceMin: null,
-          priceMax: null,
-          monthlyIncome: null,
-          nationality: 'unknown',
-          bumiputera: null,
-          locationPref: null,
-          bedrooms: null,
-          freeText: userMessageContent,
-        })
-
-        // Wrapped (quick-kayinleong-046): writeLeadSlot uses .update(), which THROWS
-        // NOT_FOUND when leadContext/{leadId} does not exist. An uncaught throw here
-        // skipped everything below it in onFinish — the ratelimit decrement, the audit
-        // row and the usage event — for the whole turn. A missing context doc is a data
-        // problem, not a reason to lose accounting.
+      // ── Reply no_sop_match → knowledgeGaps kb-miss write (D-11) ───────────
+      // When the Reply turn resolved to no_sop_match, record a PDPA-safe gap row
+      // tagged pillar:'reply' so Derek sees the SOP gap on the dashboard (ADMIN-06
+      // feedback loop). Reuses the existing Coach recordKnowledgeGap primitive — the
+      // Reply pillar has no escalation/handoff step, so the gap feed is the only
+      // target. Written HERE in onFinish, NEVER inside a tool (T-04-TOOLWRITE-route).
+      // PDPA-safe (T-04-GAP-PII): the topic passed is the ALREADY-REDACTED inbound
+      // (GATE-3 pseudonymized — names/IC/email/financial already tokenized), and
+      // recordKnowledgeGap further hashes/truncates it to a topicHash + short label.
+      // The route never hands raw client paste content to the gap feed. Wrapped in
+      // try/catch so a gap-write failure never breaks stream completion (count only).
+      // BOTH must hold (quick-kayinleong-047): the tool missed AND the agent itself
+      // concluded a real SOP gap. The tool alone fired for greetings typed into the
+      // Reply path, recording false gaps.
+      if (pillar === 'reply' && replyHadNoSopMatch(final) && replyAgentReportedSopGap(final)) {
         try {
-          await writeLeadSlot(leadId, 'finderSlot', {
-            criteria: criteriaToWrite,
-            discussedProjectIds,
-            lastRankedAt: Date.now(),
+          // seniorCoachId scopes the gap row to the agent's coach (same lookup the
+          // dashboard / captureReplyEdit use). Fallback to '' on a missing profile —
+          // the gap still counts; no PII is ever logged.
+          const profileSnap = await agentProfilesRef().doc(uid).get()
+          const seniorCoachId = profileSnap.data()?.seniorCoachId ?? ''
+          // Use the REDACTED inbound as the topic descriptor (never the raw paste).
+          const redactedInbound =
+            (redactedMessages.filter((m) => m.role === 'user').at(-1)?.content) ?? ''
+          const topic = redactedInbound.length > 0 ? redactedInbound : 'reply no_sop_match'
+          await recordKnowledgeGap({
+            seniorCoachId,
+            agentUid: uid,
+            topic,
+            lang: userLang,
+            pillar: 'reply',
           })
-        } catch (err) {
-          console.error('[chat] finderSlot write failed', {
-            name: err instanceof Error ? err.name : typeof err,
-          })
-        }
-      }
-
-      // ── Reply: write replySlot in onFinish (REPLY-09 / D-06) ─────────────
-      // Only for Reply turns with a leadId — agent-scoped, per-lead-isolated slot
-      // write (T-04-BLEED-route / T-04-TOOLWRITE-route). The write happens HERE in
-      // onFinish, NEVER inside a tool (Reply tools are read-only). The latestDraft
-      // stored is the REDACTED model output (final.text — GATE 3 already ran).
-      if (pillar === 'reply' && leadId) {
-        const sopDocIds = extractReplySopIds(final)
-        // Wrapped (quick-kayinleong-046) — same reason as the finderSlot write above:
-        // .update() throws NOT_FOUND on a lead with no leadContext doc, which used to
-        // take the rest of onFinish (ratelimit/audit/usage) down with it.
-        try {
-          await writeLeadSlot(leadId, 'replySlot', {
-            classification: replyClassification,
-            // Full turn (quick-050): a truncated draft here silently degraded Reply's
-            // cross-turn memory, since this is what the next turn reads back.
-            latestDraft: fullTurnText(final), // already PDPA-redacted (GATE 3 ran pre-stream)
-            sopDocIds,
-            lastDraftedAt: Date.now(),
-          })
-        } catch (err) {
-          console.error('[chat] replySlot write failed', {
-            name: err instanceof Error ? err.name : typeof err,
-          })
-        }
-
-        // ── Reply no_sop_match → knowledgeGaps kb-miss write (D-11) ─────────
-        // When the Reply turn resolved to no_sop_match, record a PDPA-safe gap row
-        // tagged pillar:'reply' so Derek sees the SOP gap on the dashboard (ADMIN-06
-        // feedback loop). Reuses the existing Coach recordKnowledgeGap primitive — the
-        // Reply pillar has no escalation/handoff step, so the gap feed is the only
-        // target. Written HERE in onFinish, NEVER inside a tool (T-04-TOOLWRITE-route).
-        // PDPA-safe (T-04-GAP-PII): the topic passed is the ALREADY-REDACTED inbound
-        // (GATE-3 pseudonymized — names/IC/email/financial already tokenized), and
-        // recordKnowledgeGap further hashes/truncates it to a topicHash + short label.
-        // The route never hands raw client paste content to the gap feed. Wrapped in
-        // try/catch so a gap-write failure never breaks stream completion (count only).
-        // BOTH must hold (quick-kayinleong-047): the tool missed AND the agent itself
-        // concluded a real SOP gap. The tool alone fired for greetings and coach
-        // questions typed with the Reply chip pinned, recording false gaps.
-        if (replyHadNoSopMatch(final) && replyAgentReportedSopGap(final)) {
-          try {
-            // seniorCoachId scopes the gap row to the agent's coach (same lookup the
-            // dashboard / captureReplyEdit use). Fallback to '' on a missing profile —
-            // the gap still counts; no PII is ever logged.
-            const profileSnap = await agentProfilesRef().doc(uid).get()
-            const seniorCoachId = profileSnap.data()?.seniorCoachId ?? ''
-            // Use the REDACTED inbound as the topic descriptor (never the raw paste).
-            const redactedInbound =
-              (redactedMessages.filter((m) => m.role === 'user').at(-1)?.content) ?? ''
-            const topic = redactedInbound.length > 0 ? redactedInbound : `reply ${replyClassification}`
-            await recordKnowledgeGap({
-              seniorCoachId,
-              agentUid: uid,
-              topic,
-              lang: userLang,
-              pillar: 'reply',
-            })
-          } catch {
-            // Gap-write failure must not break the stream — swallow (no PII in logs).
-          }
+        } catch {
+          // Gap-write failure must not break the stream — swallow (no PII in logs).
         }
       }
 
@@ -1306,7 +1156,7 @@ export async function POST(req: Request): Promise<Response> {
         return recordUsageEvent({
           tenantId: TENANT_ID,
           uid,                                        // GATE 1: already verified
-          pillar: pillar as 'coach' | 'finder' | 'reply', // GATE 4: already routed
+          pillar,                                     // GATE 4: already routed
           inputTokens: u?.inputTokens ?? 0,
           outputTokens: u?.outputTokens ?? 0,
           cachedInputTokens: u?.cachedInputTokens ?? 0,   // prompt-cache READ hit
@@ -1407,10 +1257,8 @@ export async function POST(req: Request): Promise<Response> {
           // KB miss (D-10). Greetings/meta questions never call a retrieval tool, so
           // they can't trip this. Replaces the old substring sniff for 'kb_miss' in the
           // raw stream text, which only worked while the JSON envelope was leaking.
-          kbMiss:
-            pillar === 'coach' &&
-            grounding.retrievalAttempted &&
-            grounding.citations.length === 0,
+          // Never true now: neither routed pillar does a Coach KB lookup (quick-kayinleong-116).
+          kbMiss: false,
           // The authoritative collateral, keyed by projectId (quick-071). The client merges
           // this into the decoded matches instead of trusting what the model wrote out.
           collateralByProject:

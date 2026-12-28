@@ -33,14 +33,12 @@ export interface ChatMessage {
   citations?: Array<{ chunkId: string; docId?: string; snippet?: string }>
   /**
    * Structured Reply output (Plan 05) — present on assistant turns the router
-   * dispatched to the Reply pillar. When set, the turn renders the interactive
+   * dispatched to the Reply pillar (no lead involved: quick-kayinleong-116). When set, the turn renders the interactive
    * copy-only ReplyDraftCard variant (Surface 1) instead of the plain text bubble.
    */
   replyOutput?: ReplyOutput
   /** The de-pseudonymized-for-display incoming WhatsApp paste (Reply turns only). */
   replyIncoming?: string
-  /** The lead this reply is for (Reply turns only — required, D-07). */
-  replyLeadId?: string
   /** The agent's language for this Reply turn (carried into the edit-capture write). */
   replyLang?: 'en' | 'ms' | 'zh'
   /**
@@ -69,7 +67,7 @@ interface MessageListProps {
    * Forwarded from chat-shell straight through to MatchList -> MatchTable's row button.
    *
    * ⚠ This file hand-lists the props it forwards, which is exactly how quick-080 silently
-   * dropped `onLeadRequired`. A guard test in match-table.test.ts pins the forward.
+   * dropped a callback. A guard test in match-table.test.ts pins the forward.
    */
   onAsk?: (prompt: string) => void
   className?: string
@@ -131,7 +129,6 @@ export function MessageList({ messages, isStreaming, onAsk, className }: Message
               <ReplyDraftCard
                 output={msg.replyOutput}
                 incoming={msg.replyIncoming ?? ''}
-                leadId={msg.replyLeadId ?? ''}
                 draftId={msg.id}
                 lang={msg.replyLang ?? 'en'}
                 className="max-w-[90%]"

@@ -8,13 +8,14 @@
  *       (labelled the `chat.copyReply` i18n value) — D-16;
  *   (b) there is NO send / share / post / "send to WhatsApp" affordance — HR-1 / QUAL-02;
  *   (c) after Copy, the card shows the "copied" confirmation and NEVER a "sent" state — HR-2;
- *   (d) selecting Reply with no leadId opens the lead-selector sheet before dispatch — D-07;
+ *   (d) a pasted WhatsApp message is routed to Reply automatically and drafts WITHOUT a lead
+ *       (quick-kayinleong-116: no lead picker, no mode switch);
  *   (e) a DISTINCT thumbs-down feedback control (`[data-testid="reply-thumbs-down"]`)
  *       is present, is separate from the Copy button, and on click marks itself pressed
  *       (feedback, NOT an egress — ADMIN-06 producer surface, RESEARCH Open-Q4).
  *
  * STATUS: SKIP-GUARDED (runs only with E2E_BASE_URL) — mirrors the Phase-3 finder
- * e2e convention (e2e/finder-flow.spec.ts). The reply-draft-card + lead-selector +
+ * e2e convention (e2e/finder-flow.spec.ts). The reply-draft-card +
  * thumbs-down control shipped in Plan 04-08 (Wave 5); the selectors below are now
  * HONORED by the live UI. The suite stays skipped without a live deploy (it needs a
  * running stack + seeded reply SOPs to produce a draft), but it is now DISCOVERABLE
@@ -26,15 +27,13 @@
  *
  * DO NOT run in CI — requires a live App Hosting deploy + seeded reply SOPs.
  *
- * Selector contract (honored by app/[lang]/chat/reply-draft-card.tsx + lead-selector.tsx):
+ * Selector contract (honored by app/[lang]/chat/reply-draft-card.tsx):
  *   - [data-slot="reply-draft-card"]        → the draft card container
  *   - [data-slot="reply-draft-card"][data-state="draft"|"no-sop-match"|"clarifying"]
  *   - [data-testid="reply-draft-textarea"]  → the editable controlled textarea
  *   - [data-testid="reply-copy"]            → the SINGLE Copy button (chat.copyReply)
  *   - [data-state="copied"]                 → the post-copy confirmation state
  *   - [data-testid="reply-thumbs-down"]     → the DISTINCT thumbs-down feedback control
- *   - [data-slot="lead-selector"]           → the "Which lead?" sheet (D-07)
- *   - aria-label="Reply" (chip)             → the Reply pillar override toggle
  *
  * To run (requires the live pilot stack + Plan 04-08 UI shipped):
  *   E2E_BASE_URL=https://your-app.web.app \
@@ -84,10 +83,9 @@ async function sendMessage(page: Page, message: string): Promise<void> {
 
 // ─── Test suite ───────────────────────────────────────────────────────────────
 
-// quick-kayinleong-111: the chat is Finder-only (the bosses asked for the Auto / Coach / Finder
-// switch to go). There is no Reply tab or lead picker to drive, so this suite is skipped, not
-// deleted: the Reply pillar's code is still in the codebase and these specs come back with it.
-test.describe.skip('Reply draft: copy-only, no auto-send, lead-selector, thumbs-down feedback', () => {
+// quick-kayinleong-116: Reply is back inside the one automatic chat. There is no tab and no lead
+// picker: a pasted WhatsApp message is detected and drafted. Gated on E2E_BASE_URL below.
+test.describe('Reply draft: copy-only, no auto-send, no lead needed, thumbs-down feedback', () => {
   test.beforeEach(async ({ page }) => {
     // Skip-guard: only run against a live deploy (mirrors the finder e2e convention).
     test.skip(!process.env.E2E_BASE_URL, 'Requires E2E_BASE_URL (live pilot stack + Plan 04-08 UI)')
@@ -144,17 +142,13 @@ test.describe.skip('Reply draft: copy-only, no auto-send, lead-selector, thumbs-
     await expect(card.getByText(/\bsent\b/i)).toHaveCount(0)
   })
 
-  // ── (d) Reply with no leadId opens the lead-selector before dispatch (D-07) ─
-  test('D-07: selecting Reply with no leadId opens the lead-selector sheet before dispatch', async ({ page }) => {
-    // Force the Reply pillar via the override chip with NO lead selected.
-    await page.locator('[aria-label="Reply"]').click()
+  // ── (d) a pasted WhatsApp message drafts with NO lead picker (quick-kayinleong-116) ─
+  test('D1: a pasted WhatsApp message is auto-routed to Reply and drafts without a lead', async ({ page }) => {
     await sendMessage(page, INBOUND_PASTE_EN)
 
-    // The "Which lead?" downline-scoped selector must appear BEFORE any draft dispatch.
-    const leadSelector = page.locator('[data-slot="lead-selector"]')
-    await expect(leadSelector).toBeVisible({ timeout: 10000 })
-    // No draft card should have rendered yet (dispatch is blocked until a lead is picked).
-    await expect(page.locator('[data-slot="reply-draft-card"]')).toHaveCount(0)
+    // No lead picker exists any more, and no mode chip needs pressing.
+    await expect(page.locator('[data-slot="lead-selector"]')).toHaveCount(0)
+    await expect(page.locator('[data-slot="reply-draft-card"]')).toBeVisible({ timeout: 30000 })
   })
 
   // ── (e) DISTINCT thumbs-down feedback control (ADMIN-06, NOT an egress) ─────

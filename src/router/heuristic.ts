@@ -314,6 +314,146 @@ export function heuristicPillar(
   return null
 }
 
+// ─── heuristicChatPillar (quick-kayinleong-116 — the two-pillar chat) ────────────
+
+/** The two pillars the chat surface routes between (quick-kayinleong-116, D1). */
+export type ChatPillar = 'finder' | 'reply'
+
+/**
+ * Chat-label stop-list: a first-line "Label: value" is a pasted WhatsApp bubble only when
+ * the label looks like a person, not like a form field. A Finder criteria paste
+ * ("Budget: RM1.2m", "Area: Mont Kiara") and a note ("Question: …") must stay Finder.
+ */
+const NON_SPEAKER_LABELS = new Set([
+  'budget', 'area', 'location', 'locations', 'bedroom', 'bedrooms', 'bed', 'beds', 'price', 'type',
+  'purpose', 'tenure', 'size', 'nationality', 'income', 'client', 'lead', 'name', 'note', 'notes',
+  'criteria', 'details', 'detail', 'project', 'projects', 'unit', 'units', 'loan', 'question',
+  'questions', 'q', 'a', 'ask', 'query', 'help', 'example', 'eg', 'tip', 'summary', 'update',
+  'reminder', 'fyi', 'urgent', 're', 'subject', 'to', 'from', 'cc', 'status', 'remarks', 'remark',
+  'range', 'segment', 'timeline', 'timing', 'bumi', 'bumiputera', 'foreigner', 'age', 'job',
+  'occupation', 'company', 'phone', 'email', 'contact', 'sqft', 'psf', 'facilities', 'furnishing',
+  'bajet', 'kawasan', 'lokasi', 'harga', 'jenis', 'soalan', 'nota', 'butiran', '预算', '地区', '地点', '价格',
+])
+
+/** A speaker label: 1-4 name-ish words (any script), optional leading `~`/`+` phone prefix. */
+const SPEAKER_LINE =
+  /^[\u200e\u202a~\s]*((?:\+?\d[\d\s-]{7,16}\d)|(?:[\p{L}][\p{L}\p{N}.'’\-]*(?:[ \t]+[\p{L}][\p{L}\p{N}.'’\-]*){0,3}))[ \t]*:[ \t]*(\S.*)$/u
+
+/** WhatsApp export timestamps: "[12/03/2025, 10:45 PM] Name:" and "12/3/25, 22:45 - Name:". */
+const WHATSAPP_TIMESTAMP_LINE =
+  /^[\u200e\s]*\[?\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\s?(?:[ap]\.?m\.?)?\]?\s*(?:[-–]\s*)?[^:\n]{1,40}:/im
+/** A bare "[10:45 PM] Name: …" / "10:45 PM - Name: …" bubble header. */
+const WHATSAPP_CLOCK_LINE =
+  /^[\u200e\s]*\[?\d{1,2}:\d{2}\s?(?:[ap]\.?m\.?)?\]?\s*[-–]?\s*[^:\n]{1,40}:\s*\S/im
+
+/** English / BM / 中文 phrasings of "reply to this message" and "the client said …". */
+const CHAT_REPLY_PATTERNS: RegExp[] = [
+  ...REPLY_PATTERNS,
+  /\brespond to (this|him|her|them|the (lead|client|customer|buyer))\b/i,
+  /\b(write|give|prepare|suggest) (me )?(a )?repl(y|ies)\b/i,
+  /\b(customer|buyer|enquirer|enquiry|inquirer) (said|wrote|sent|asked|replied|messaged)\b/i,
+  /\b(just )?(got|received) (a |this )?(whatsapp|wasap|message|msg)\b/i,
+  /\btolong\s+(?:balas|jawab)/i,                          // BM: "tolong balas mesej ini"
+  /\b(?:balas|jawab)\s+(?:mesej|whatsapp|wasap|dia|beliau)\b/i,
+  /\bbalasan\b/i,                                         // BM: "draf balasan" (a reply)
+  /\b(?:pelanggan|client|lead|buyer)\s+(?:kata|tanya|cakap|hantar|tulis)\b/i,
+  /(?:回复|回覆|回应|回應|回信|答复)/,                       // 中文: reply
+  /(?:客户|客戶|买家|買家|顾客|顧客).{0,6}(?:说|說|问|問|发|發|留言)/,   // 中文: "the client said"
+]
+
+const NAME_PARTICLES = new Set(['bin', 'binti', 'bt', 'bte', 'al', 'el', 'de', 'van', 'von', 'a/l', 'a/p', 's/o', 'd/o'])
+
+/**
+ * A speaker label reads as a person's name: every Latin word is capitalised (or a name
+ * particle), or it is a phone number, or it is in another script. This is what keeps a typed
+ * request such as "Suggest me a project: 3 bedroom under RM1m" from being read as a bubble.
+ */
+function looksLikeName(label: string): boolean {
+  return label.split(/\s+/).every((word) => {
+    if (!/^[A-Za-z]/.test(word)) return true // phone number, or a non-Latin script
+    return /^[A-Z]/.test(word) || NAME_PARTICLES.has(word.toLowerCase())
+  })
+}
+
+/**
+ * Chat-only Finder vocabulary. In the older three-pillar router these words were too broad
+ * ("project" appears in coaching talk), but in the two-pillar chat Finder is the default and
+ * the Reply signals are checked first, so catching them here only saves a classifier call.
+ */
+const CHAT_EXTRA_FINDER_PATTERNS: RegExp[] = [
+  /\bprojects?\b/i,                           // "which project", "Pavilion project"
+  /\bcompar(?:e|ing|ison)\b/i,                // "compare X and Y"
+  /\b(?:find|show|suggest|recommend|list)\s+(?:me|us)\b/i, // "find me", "suggest me"
+  /\brecommend(?:ation)?s?\b/i,
+]
+
+/**
+ * Does this text look like a pasted WhatsApp conversation (rather than a typed request)?
+ *
+ * Signals, strongest first:
+ *   - WhatsApp export timestamps ("[12/03/2025, 10:45 PM] Aisyah: …");
+ *   - 2+ lines that each start "Name: message" (a two-sided chat);
+ *   - a first line that starts "Name: message" where Name is a person, not a form label.
+ */
+export function looksLikeWhatsAppPaste(text: string): boolean {
+  if (WHATSAPP_TIMESTAMP_LINE.test(text) || WHATSAPP_CLOCK_LINE.test(text)) return true
+
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0)
+  const speakerLines = lines.filter((l) => {
+    const m = SPEAKER_LINE.exec(l)
+    if (!m) return false
+    const label = m[1].trim()
+    return !NON_SPEAKER_LABELS.has(label.toLowerCase()) && looksLikeName(label) && m[2].length >= 3
+  })
+
+  if (speakerLines.length >= 2) return true
+  // A single "Name: message" opening line (the usual one-bubble paste).
+  return lines.length > 0 && speakerLines.length === 1 && speakerLines[0] === lines[0]
+}
+
+/**
+ * Two-pillar heuristic for the chat (quick-kayinleong-116).
+ *
+ * Decides finder vs reply from the LATEST USER MESSAGE only. The older `heuristicPillar`
+ * scans the last four turns, assistant turns included, so one earlier "reply to this" or a
+ * draft's own wording would drag every later property question to Reply. A follow-up such as
+ * "make it shorter" carries no signal here and falls through to the classifier, which does
+ * see the recent turns.
+ *
+ * Order (Reply structural signals first, exactly as `heuristicPillar`, Pitfall C):
+ *   1. an explicit "reply to this" phrase in EN / BM / 中文;
+ *   2. a pasted WhatsApp conversation (timestamps, "Name: message" bubbles);
+ *   3. the older multi-line / quoted paste with a reply trigger word;
+ *   4. property vocabulary (plus a few chat-only words: project, compare, find me) -> finder;
+ *   5. coach vocabulary -> finder. Coach is no longer a routed pillar (D1); an onboarding
+ *      question gets the Finder's scoped answer, and "Talk to my coach" is a separate flow;
+ *   6. otherwise null: the caller consults the classifier.
+ */
+export function heuristicChatPillar(
+  messages: MessageTurn[],
+): { pillar: ChatPillar; reason: string } | null {
+  const lastUser = [...messages].reverse().find((m) => m.role === 'user')
+  const text = lastUser?.content ?? ''
+  if (text.trim().length === 0) return null
+
+  for (const pattern of CHAT_REPLY_PATTERNS) {
+    if (pattern.test(text)) return { pillar: 'reply', reason: `heuristic-reply:${pattern.source}` }
+  }
+  if (looksLikeWhatsAppPaste(text)) return { pillar: 'reply', reason: 'heuristic-reply:whatsapp-paste' }
+  if (looksLikeInboundPaste(text)) return { pillar: 'reply', reason: 'heuristic-reply:inbound-block' }
+
+  for (const pattern of FINDER_PATTERNS) {
+    if (pattern.test(text)) return { pillar: 'finder', reason: `heuristic-finder:${pattern.source}` }
+  }
+  for (const pattern of CHAT_EXTRA_FINDER_PATTERNS) {
+    if (pattern.test(text)) return { pillar: 'finder', reason: `heuristic-finder:${pattern.source}` }
+  }
+  for (const pattern of COACH_PATTERNS) {
+    if (pattern.test(text)) return { pillar: 'finder', reason: `heuristic-finder:coach-like:${pattern.source}` }
+  }
+  return null
+}
+
 // ─── route (sync fast-path) ───────────────────────────────────────────────────
 
 /**

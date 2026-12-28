@@ -1,13 +1,17 @@
 /**
- * src/router/classifier.test.ts — Phase 3 async routing contract.
+ * src/router/classifier.test.ts — async routing contract (Phase 3, narrowed by quick-kayinleong-116).
  *
  * Tests for routeAsync (heuristic→classifier→low-confidence-default) + classifyIntent.
  *
+ * quick-kayinleong-116 (D1): the chat routes between FINDER and REPLY only. Coach is not a
+ * routed pillar, so every 'coach' expectation below was changed to 'finder' (the chat's
+ * default) and the classifier schema no longer accepts 'coach'.
+ *
  * Routing decision tree:
- *   1. override chip set → {pillar: override, reason:'manual-override'}, classifier NOT called.
- *   2. heuristicPillar(messages) clear → route without classifier (cost/latency saving).
+ *   1. override set → {pillar: override ('coach' maps to 'finder'), reason:'manual-override'}, classifier NOT called.
+ *   2. heuristicChatPillar(messages) clear → route without classifier (cost/latency saving).
  *   3. ambiguous message → classifyIntent called; returns its pillar/reason.
- *   4. low confidence (<τ) → default to 'coach' with reason containing 'low_confidence' (safe default).
+ *   4. low confidence (<τ) → default to 'finder' with reason containing 'low_confidence' (safe default).
  *
  * Offline — generateObject and modelFor are mocked so no real API calls are made.
  *
@@ -51,7 +55,7 @@ const AMBIGUOUS = makeMessages('Tell me more about this.')
 // Clear finder message
 const FINDER_MSG = makeMessages('My lead has a budget of RM 600k, 2 bedroom preferred near KL.')
 
-// Clear coach message
+// Coach-like message: coach is no longer routed, so the heuristic sends it to the Finder
 const COACH_MSG = makeMessages('I need help with my onboarding training checkpoint.')
 
 describe('ROUTER_CONFIDENCE_THRESHOLD', () => {
@@ -69,7 +73,7 @@ describe('classifyIntent — activated LLM classifier', () => {
 
   it('calls modelFor("router") to resolve the model — never hard-coded', async () => {
     mocks.mockGenerateObject.mockResolvedValueOnce({
-      object: { pillar: 'coach', confidence: 0.85, reason: 'onboarding question' },
+      object: { pillar: 'finder', confidence: 0.85, reason: 'general question' },
     })
 
     await classifyIntent(makeMessages('How do I run a Meta ad campaign?'))
@@ -90,12 +94,9 @@ describe('classifyIntent — activated LLM classifier', () => {
     expect(result.reason).toBe('property matching request')
   })
 
-  // ── REPLY-10 (Phase 4): the RouteSchema enum is now ternary. ──
-  // The Phase-3 schema was ['coach','finder'] and REJECTED 'reply'. Plan 04-04 widened
-  // it to ['coach','finder','reply'] so the classifier can route the third pillar.
-  // These assertions (schema ACCEPTS 'reply') were EXPECTED-FAIL (`it.fails`) RED guards
-  // against the binary enum; 04-04 widened the enum, so they are now real passing
-  // assertions (the `.fails` markers have been removed — INVERTED per 04-RESEARCH §Q8).
+  // ── REPLY-10 (Phase 4) + quick-kayinleong-116: the RouteSchema enum is finder | reply. ──
+  // Plan 04-04 widened it to include 'reply'; quick-kayinleong-116 then removed 'coach', so
+  // the classifier cannot route to a pillar the chat no longer has.
   it('accepts "reply" in the RouteSchema enum (GREEN since Plan 04-04 widened the enum)', async () => {
     let capturedSchema: { parse?: (v: unknown) => unknown } | undefined
     mocks.mockGenerateObject.mockImplementationOnce(async ({ schema }: { schema: { parse?: (v: unknown) => unknown } }) => {
@@ -128,6 +129,38 @@ describe('classifyIntent — activated LLM classifier', () => {
   })
 })
 
+describe('classifyIntent — the schema is finder | reply only (quick-kayinleong-116)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('REJECTS "coach" and accepts finder / reply', async () => {
+    let capturedSchema: { safeParse: (v: unknown) => { success: boolean } } | undefined
+    mocks.mockGenerateObject.mockImplementationOnce(async ({ schema }: { schema: { safeParse: (v: unknown) => { success: boolean } } }) => {
+      capturedSchema = schema
+      return { object: { pillar: 'finder', confidence: 0.9, reason: 'x' } }
+    })
+    await classifyIntent(makeMessages('anything'))
+
+    const ok = (pillar: string) => capturedSchema?.safeParse({ pillar, confidence: 0.9, reason: 'x' }).success
+    expect(ok('finder')).toBe(true)
+    expect(ok('reply')).toBe(true)
+    expect(ok('coach')).toBe(false)
+  })
+
+  it('the system prompt describes two pillars and defaults to finder', async () => {
+    mocks.mockGenerateObject.mockResolvedValueOnce({
+      object: { pillar: 'finder', confidence: 0.9, reason: 'x' },
+    })
+    await classifyIntent(makeMessages('anything'))
+    const system = (mocks.mockGenerateObject.mock.calls[0][0] as { system: string }).system
+    expect(system).toContain('"finder"')
+    expect(system).toContain('"reply"')
+    expect(system).not.toContain('"coach"')
+    expect(system).toContain('prefer "finder"')
+  })
+})
+
 describe('routeAsync — three-tier routing (override→heuristic→classifier)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -143,10 +176,18 @@ describe('routeAsync — three-tier routing (override→heuristic→classifier)'
     expect(mocks.mockGenerateObject).not.toHaveBeenCalled()
   })
 
-  it('override-wins: override:"coach" wins even on a finder-keyword message', async () => {
+  it('override-wins: override:"reply" wins even on a finder-keyword message', async () => {
+    const result = await routeAsync(FINDER_MSG, { override: 'reply' })
+
+    expect(result.pillar).toBe('reply')
+    expect(result.reason).toBe('manual-override')
+    expect(mocks.mockGenerateObject).not.toHaveBeenCalled()
+  })
+
+  it('override:"coach" cannot route to coach: it maps to finder', async () => {
     const result = await routeAsync(FINDER_MSG, { override: 'coach' })
 
-    expect(result.pillar).toBe('coach')
+    expect(result.pillar).toBe('finder')
     expect(result.reason).toBe('manual-override')
     expect(mocks.mockGenerateObject).not.toHaveBeenCalled()
   })
@@ -160,11 +201,12 @@ describe('routeAsync — three-tier routing (override→heuristic→classifier)'
     expect(mocks.mockGenerateObject).not.toHaveBeenCalled()
   })
 
-  // ─── clear-keyword-coach ──────────────────────────────────────────────────
-  it('clear-keyword-coach: coach keywords route to coach WITHOUT calling classifyIntent', async () => {
+  // ─── clear-keyword-coach → finder ─────────────────────────────────────────
+  it('coach-like keywords route to FINDER (coach is not routed) WITHOUT calling classifyIntent', async () => {
     const result = await routeAsync(COACH_MSG)
 
-    expect(result.pillar).toBe('coach')
+    expect(result.pillar).toBe('finder')
+    expect(result.reason).toContain('coach-like')
     // Classifier must NOT have been called — heuristic handled it
     expect(mocks.mockGenerateObject).not.toHaveBeenCalled()
   })
@@ -184,29 +226,54 @@ describe('routeAsync — three-tier routing (override→heuristic→classifier)'
     expect(result.reason).toContain('property inquiry detected')
   })
 
-  it('ambiguous: classifier result for coach pillar is returned correctly', async () => {
+  it('ambiguous: classifier result for the reply pillar is returned correctly', async () => {
     mocks.mockGenerateObject.mockResolvedValueOnce({
-      object: { pillar: 'coach', confidence: 0.75, reason: 'onboarding question' },
+      object: { pillar: 'reply', confidence: 0.75, reason: 'refining a draft' },
+    })
+
+    const result = await routeAsync(makeMessages('Make it shorter please.'))
+
+    expect(result.pillar).toBe('reply')
+    expect(result.reason).toContain('classifier')
+  })
+
+  it('ambiguous: a drifted classifier answer of "coach" is narrowed to finder', async () => {
+    mocks.mockGenerateObject.mockResolvedValueOnce({
+      object: { pillar: 'coach', confidence: 0.9, reason: 'drifted' },
     })
 
     const result = await routeAsync(makeMessages('What should I do next?'))
 
-    expect(result.pillar).toBe('coach')
-    expect(result.reason).toContain('classifier')
+    expect(result.pillar).toBe('finder')
   })
 
-  // ─── low_confidence→coach ─────────────────────────────────────────────────
-  it('low_confidence: classifier below threshold defaults to coach with low_confidence reason', async () => {
-    // Return finder with low confidence — below ROUTER_CONFIDENCE_THRESHOLD
+  it('PDPA: the classifier is given the REDACTED turns, never the raw ones', async () => {
+    mocks.mockGenerateObject.mockResolvedValueOnce({
+      object: { pillar: 'reply', confidence: 0.9, reason: 'x' },
+    })
+
+    await routeAsync(makeMessages('Tell me more about Siti 012-3456789.'), {
+      redactedMessages: makeMessages('Tell me more about <NAME_HASH:1> <PHONE_HASH:2>.'),
+    })
+
+    const prompt = (mocks.mockGenerateObject.mock.calls[0][0] as { prompt: string }).prompt
+    expect(prompt).toContain('<PHONE_HASH:2>')
+    expect(prompt).not.toContain('012-3456789')
+    expect(prompt).not.toContain('Siti')
+  })
+
+  // ─── low_confidence→finder ────────────────────────────────────────────────
+  it('low_confidence: classifier below threshold defaults to finder with low_confidence reason', async () => {
+    // Return reply with low confidence — below ROUTER_CONFIDENCE_THRESHOLD
     const lowConfidence = Math.max(0, ROUTER_CONFIDENCE_THRESHOLD - 0.3)
     mocks.mockGenerateObject.mockResolvedValueOnce({
-      object: { pillar: 'finder', confidence: lowConfidence, reason: 'uncertain property intent' },
+      object: { pillar: 'reply', confidence: lowConfidence, reason: 'uncertain property intent' },
     })
 
     const result = await routeAsync(AMBIGUOUS)
 
-    // Safe default: coach on low confidence
-    expect(result.pillar).toBe('coach')
+    // Safe default: finder on low confidence (never drafts a reply on a guess)
+    expect(result.pillar).toBe('finder')
     // Reason must contain 'low_confidence' for eval observability (D-02)
     expect(result.reason).toContain('low_confidence')
     // And encode the classifier's reason
@@ -226,14 +293,14 @@ describe('routeAsync — three-tier routing (override→heuristic→classifier)'
     expect(result.reason).not.toContain('low_confidence')
   })
 
-  it('low_confidence: confidence of 0.2 defaults to coach regardless of classifier pillar', async () => {
+  it('low_confidence: confidence of 0.2 defaults to finder regardless of classifier pillar', async () => {
     mocks.mockGenerateObject.mockResolvedValueOnce({
-      object: { pillar: 'finder', confidence: 0.2, reason: 'very uncertain' },
+      object: { pillar: 'reply', confidence: 0.2, reason: 'very uncertain' },
     })
 
     const result = await routeAsync(AMBIGUOUS)
 
-    expect(result.pillar).toBe('coach')
+    expect(result.pillar).toBe('finder')
     expect(result.reason).toContain('low_confidence')
   })
 
@@ -247,7 +314,7 @@ describe('routeAsync — three-tier routing (override→heuristic→classifier)'
 
   it('reason encodes the classifier tier when classifier is used', async () => {
     mocks.mockGenerateObject.mockResolvedValueOnce({
-      object: { pillar: 'coach', confidence: 0.78, reason: 'training question' },
+      object: { pillar: 'finder', confidence: 0.78, reason: 'training question' },
     })
 
     const result = await routeAsync(AMBIGUOUS)
@@ -264,14 +331,14 @@ describe('routeAsync — three-tier routing (override→heuristic→classifier)'
 // routing ACCURACY, not the whole turn.
 
 describe('routeAsync — the classifier is optional, not load-bearing', () => {
-  it('falls back to coach when the classifier THROWS, instead of propagating', async () => {
+  it('falls back to finder when the classifier THROWS, instead of propagating', async () => {
     mocks.mockGenerateObject.mockRejectedValueOnce(
       Object.assign(new Error('Your credit balance is too low'), { name: 'AI_APICallError' }),
     )
 
     const result = await routeAsync(AMBIGUOUS)
 
-    expect(result.pillar).toBe('coach')
+    expect(result.pillar).toBe('finder')
     expect(result.reason).toBe('classifier_unavailable')
   })
 
@@ -280,7 +347,7 @@ describe('routeAsync — the classifier is optional, not load-bearing', () => {
     // fallback is distinguishable from one the classifier actually decided.
     mocks.mockGenerateObject.mockRejectedValueOnce(new Error('ECONNRESET'))
     const result = await routeAsync(AMBIGUOUS)
-    expect(`${result.pillar}:${result.reason}`).toBe('coach:classifier_unavailable')
+    expect(`${result.pillar}:${result.reason}`).toBe('finder:classifier_unavailable')
   })
 
   it('never reaches the classifier when the heuristic already decided', async () => {

@@ -40,6 +40,7 @@ import { cn } from '@/lib/utils'
 import type { ChatMessage } from './message-list'
 import type { FinderRow, MatchSummary, ProjectSheet } from '@/src/agents/finder/schema'
 import {
+  decodeReplyOutput,
   decodeFinderOutput,
   attachCollateral,
   attachFinderRows,
@@ -61,6 +62,12 @@ import {
 export interface SubmittedSuggestion {
   id: number
   text: string
+  /**
+   * Put the text in the input and focus it instead of sending (quick-kayinleong-116). Used by
+   * the "paste a WhatsApp message" card: it seeds "Draft a reply to this message:" so the
+   * agent only has to paste the client's message under it.
+   */
+  prefill?: boolean
 }
 
 interface ChatInputProps {
@@ -86,11 +93,6 @@ interface ChatInputProps {
    */
   langOverride?: 'en' | 'ms' | 'zh'
   /**
-   * The current lead ID — threaded into the POST body for Finder finderSlot
-   * persistence (FIND-05/08).
-   */
-  leadId?: string
-  /**
    * One-shot suggestion send (redesign). When this changes to a new id, the input
    * seeds the text and dispatches it.
    */
@@ -108,7 +110,6 @@ function useChatStream({
   initialMessages = [],
   conversationId,
   langOverride,
-  leadId,
   submittedSuggestion,
 }: Pick<
   ChatInputProps,
@@ -117,7 +118,6 @@ function useChatStream({
   | 'initialMessages'
   | 'conversationId'
   | 'langOverride'
-  | 'leadId'
   | 'submittedSuggestion'
 >) {
   // Localized copy for the failed-turn bubble. Reuses the existing `chat.error` key
@@ -219,25 +219,18 @@ function useChatStream({
 
       // POST to /api/chat with Bearer auth
       // langOverride: passed when the user has pinned a language via the header chip (CHAT-08)
-      // override:     always 'finder' — the chat is Finder-only (quick-kayinleong-111). The
-      //               server ignores it, but an older deployed server still honours it.
-      // leadId:       current lead ID for Finder finderSlot persistence (FIND-05/08)
+      // No pillar and no lead in the body (quick-kayinleong-116): the server decides between
+      // Finder and Reply from the message itself and says which on the stream's `start` chunk.
       const requestBody: {
         messages: Array<{ role: string; content: string }>
         cid: string
         langOverride?: 'en' | 'ms' | 'zh'
-        override: 'finder'
-        leadId?: string
       } = {
         messages: nextMessages.map((m) => ({ role: m.role, content: m.content })),
         cid: cidRef.current,
-        override: 'finder',
       }
       if (langOverride) {
         requestBody.langOverride = langOverride
-      }
-      if (leadId) {
-        requestBody.leadId = leadId
       }
 
       const response = await fetch('/api/chat', {
@@ -291,6 +284,7 @@ function useChatStream({
       const decoder = new TextDecoder()
       // Server-authoritative per-turn signal (quick-kayinleong-046). The client used to
       // infer all of this itself and got it wrong in Auto mode.
+      let serverPillar: 'coach' | 'finder' | 'reply' | undefined
       let serverCitations: string[] = []
       let kbMiss = false
       let truncated = false
@@ -344,6 +338,7 @@ function useChatStream({
           // worked while the Coach's JSON envelope was leaking as literal text.
           const meta = parseMessageMetadata(dataLine)
           if (meta) {
+            if (meta.pillar) serverPillar = meta.pillar
             if (meta.citations) serverCitations = meta.citations
             if (meta.kbMiss !== undefined) kbMiss = meta.kbMiss
             if (meta.truncated) truncated = true
@@ -411,13 +406,42 @@ function useChatStream({
         return
       }
 
-      // ── Decode the Finder's structured output → MatchList card ───────────────
-      // Every turn is a Finder turn (quick-kayinleong-111), so the Finder decoder always
-      // runs. The Finder emits its output as a JSON envelope in the final text
-      // (src/agents/finder/prompt.ts "Output Format"); the route streams it as text, and
-      // on completion we decode it so message-list renders the interactive table instead
-      // of a raw-JSON bubble.
-      {
+      // ── Decode the structured output → MatchList / ReplyDraftCard ────────────
+      // Gated on the pillar the SERVER reported on the `start` chunk (quick-kayinleong-046):
+      // only the server knows whether the router chose Finder or Reply. The chain is
+      // deliberately exclusive (never "try every decoder"), because ReplyOutput and
+      // FinderOutput share an all-optional `clarifyingQuestion` field that would otherwise let
+      // one pillar's output render as the other's card. No pillar reported (an older server)
+      // means Finder, which is what that server always ran.
+      //
+      // Both agents emit their output as a JSON envelope in the final text (see the agents'
+      // "Output Format"); on completion we decode it so message-list renders the interactive
+      // card instead of a raw-JSON bubble.
+      if (serverPillar === 'reply') {
+        const replyOutput = decodeReplyOutput(assistantContent)
+        if (replyOutput) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantMsgId
+                ? {
+                    ...m,
+                    replyOutput,
+                    replyIncoming: text,
+                    replyLang: langOverride ?? 'en',
+                  }
+                : m,
+            ),
+          )
+        } else {
+          // A truncated Reply envelope must not reach the agent as raw JSON (quick-051).
+          const salvaged = salvageStructuredText(assistantContent)
+          if (salvaged) {
+            setMessages((prev) =>
+              prev.map((m) => (m.id === assistantMsgId ? { ...m, content: salvaged } : m)),
+            )
+          }
+        }
+      } else {
         const decoded = decodeFinderOutput(assistantContent)
         // Merge the server's collateral over whatever the model did or did not emit
         // (quick-071). The same map is written into the persisted envelope server-side, so
@@ -534,20 +558,36 @@ function useChatStream({
     } finally {
       setIsStreaming(false)
     }
-  }, [input, isStreaming, messages, langOverride, leadId, t, bounceToSignIn])
+  }, [input, isStreaming, messages, langOverride, t, bounceToSignIn])
 
   // ── Suggestion-card dispatch (redesign) ──────────────────────────────────────
-  // When a hero card is tapped, chat-shell pins the pillar override then bumps
-  // submittedSuggestion. Seed the input (so a blocked Reply keeps its text for
-  // re-send after a lead is picked) and dispatch with an explicit text argument.
+  // When a hero card is tapped, chat-shell bumps submittedSuggestion. Seed the input and
+  // dispatch with an explicit text argument.
   const lastSuggestionId = useRef<number>(0)
   useEffect(() => {
-    if (submittedSuggestion && submittedSuggestion.id !== lastSuggestionId.current) {
+    if (
+      submittedSuggestion &&
+      !submittedSuggestion.prefill &&
+      submittedSuggestion.id !== lastSuggestionId.current
+    ) {
       lastSuggestionId.current = submittedSuggestion.id
       setInput(submittedSuggestion.text)
       void sendMessage(submittedSuggestion.text)
     }
   }, [submittedSuggestion, sendMessage])
+
+  // A prefill (the "paste a WhatsApp message" card) only seeds the input and waits for the
+  // agent to paste; it is never sent (quick-kayinleong-116).
+  const lastPrefillId = useRef<number>(0)
+  useEffect(() => {
+    if (
+      submittedSuggestion?.prefill &&
+      submittedSuggestion.id !== lastPrefillId.current
+    ) {
+      lastPrefillId.current = submittedSuggestion.id
+      setInput(submittedSuggestion.text)
+    }
+  }, [submittedSuggestion])
 
   return { messages, isStreaming, input, setInput, sendMessage }
 }
@@ -566,9 +606,8 @@ export function ChatInput({
   initialMessages,
   conversationId,
   langOverride,
-  leadId,
   submittedSuggestion,
-  placeholder = 'Ask anything about D2 properties, SOPs, or your onboarding journey…',
+  placeholder = 'Ask about D2 projects, or paste a WhatsApp message to draft a reply…',
   sendLabel = 'Send',
 }: ChatInputProps) {
   const t = useTranslations('chat')
@@ -579,9 +618,22 @@ export function ChatInput({
     initialMessages,
     conversationId,
     langOverride,
-    leadId,
     submittedSuggestion,
   })
+
+  // A prefilled suggestion (the "paste a WhatsApp message" card) leaves the cursor in the box,
+  // after the seeded text, ready for the paste (quick-kayinleong-116).
+  const prefillId = submittedSuggestion?.prefill ? submittedSuggestion.id : null
+  useEffect(() => {
+    if (prefillId === null) return
+    const el = textareaRef.current
+    if (!el) return
+    const timer = window.setTimeout(() => {
+      el.focus()
+      el.setSelectionRange(el.value.length, el.value.length)
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [prefillId])
 
   // Handle keyboard submit: Enter = send (Shift+Enter = new line)
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {

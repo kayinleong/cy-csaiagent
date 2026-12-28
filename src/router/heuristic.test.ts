@@ -444,3 +444,114 @@ describe('heuristicPillar() — widened Coach vocabulary (quick-046)', () => {
     expect(heuristicPillar([{ role: 'user', content }])).toBeNull()
   })
 })
+
+// ─── quick-kayinleong-116: the two-pillar chat router (finder | reply) ────────────────────
+//
+// The chat is one automatic Finder + Reply surface. heuristicChatPillar decides from the LATEST
+// USER MESSAGE only; Coach is not routed (coach-like vocabulary goes to Finder).
+
+import { heuristicChatPillar, looksLikeWhatsAppPaste } from './heuristic'
+
+const chat = (content: string, prior: Array<{ role: string; content: string }> = []) => [
+  ...prior,
+  { role: 'user', content },
+]
+
+describe('heuristicChatPillar — a pasted WhatsApp message goes to reply', () => {
+  const REPLY_CASES: Array<[string, string]> = [
+    ['iOS export lines with timestamps', '[12/03/2025, 10:45:12 PM] Aisyah: Hi, is the 3 bedroom still available?'],
+    ['Android export lines with timestamps', '12/3/25, 22:45 - Aisyah Rahman: boleh saya tahu harga?'],
+    ['a message that starts with a name and colon', 'Sarah Tan: Hi, I am interested in your 3 bedroom in Mont Kiara'],
+    ['a two-sided chat', 'Sarah: Hi, any 3 bedroom under 1m?\nMe: Yes, a few. What is your timeline?\nSarah: Within 6 months'],
+    ['"can you reply to this"', 'can you reply to this? "is there any discount for the unit?"'],
+    ['"draft a reply" with a budget in the paste', 'Draft a reply: client said his budget is RM800k and wants a loan'],
+    ['"the lead wrote" with a quote', 'the lead wrote "too expensive, my friend got cheaper"'],
+    ['BM "tolong balas mesej ini"', 'tolong balas mesej ini: "boleh bagi diskaun tak?"'],
+    ['BM "draf balasan"', 'Draf balasan untuk mesej WhatsApp ini:\n\nHai, projek ini masih ada?'],
+    ['中文 "回复"', '帮我回复这条消息："这个项目还有吗？"'],
+    ['中文 client-said phrasing', '客户说 他想要三房，预算一百万'],
+  ]
+  for (const [name, text] of REPLY_CASES) {
+    it(`${name} -> reply`, () => {
+      const r = heuristicChatPillar(chat(text))
+      expect(r?.pillar, text).toBe('reply')
+      expect(r?.reason).toMatch(/^heuristic-reply:/)
+    })
+  }
+
+  it('a reply signal beats finder vocabulary in the same message (Pitfall C)', () => {
+    const r = heuristicChatPillar(chat('[10:45 PM] Aisyah: what is the price and psf for a 3 bedroom condo under RM1m?'))
+    expect(r?.pillar).toBe('reply')
+  })
+})
+
+describe('heuristicChatPillar — property questions go to finder', () => {
+  const FINDER_CASES = [
+    '3 bedroom around Damansara under RM1m',
+    'Find me a 2-bedroom in Bangsar, budget 900k',
+    'Investment projects in KLCC under RM1 million',
+    'Compare Pavilion Damansara Heights and DC Residensi',
+    'Budget: RM1.2m\nArea: Mont Kiara\nBedrooms: 3\nPurpose: own stay',
+    'Suggest me a project: 3 bedroom under RM1m',
+  ]
+  for (const text of FINDER_CASES) {
+    it(`"${text.split('\n')[0]}" -> finder`, () => {
+      const r = heuristicChatPillar(chat(text))
+      expect(r?.pillar, text).toBe('finder')
+      expect(r?.reason).toMatch(/^heuristic-finder:/)
+    })
+  }
+
+  it('a criteria paste with "Label: value" lines is NOT read as a chat bubble', () => {
+    expect(looksLikeWhatsAppPaste('Budget: RM1.2m\nArea: Mont Kiara\nBedrooms: 3')).toBe(false)
+    expect(looksLikeWhatsAppPaste('Question: what is the price of Pavilion?')).toBe(false)
+    expect(looksLikeWhatsAppPaste('Suggest me a project: 3 bedroom under RM1m')).toBe(false)
+  })
+})
+
+describe('heuristicChatPillar — coach-like questions go to finder, never to coach', () => {
+  const COACH_LIKE = [
+    'How do I handle my onboarding checkpoint?',
+    'What is the stamp duty for a foreign buyer?',
+    'Can you walk me through my first Meta ad?',
+  ]
+  for (const text of COACH_LIKE) {
+    it(`"${text}" -> finder`, () => {
+      const r = heuristicChatPillar(chat(text))
+      expect(r?.pillar).toBe('finder')
+      expect(r?.reason).toContain('coach-like')
+    })
+  }
+
+  it('never returns a coach pillar for any input', () => {
+    for (const text of [...COACH_LIKE, 'hi', 'checkpoint', 'my coach said']) {
+      const r = heuristicChatPillar(chat(text))
+      expect(r === null || r.pillar === 'finder' || r.pillar === 'reply').toBe(true)
+    }
+  })
+})
+
+describe('heuristicChatPillar — only the latest user message counts', () => {
+  const draftTurns = [
+    { role: 'user', content: '[10:45 PM] Aisyah: is the unit still available?' },
+    { role: 'assistant', content: '{"draft":{"text":"Hi, yes it is. May I ask your budget?","sopDocIds":["s1"]}}' },
+  ]
+
+  it('a later property question is finder, not dragged to reply by the earlier paste', () => {
+    expect(heuristicChatPillar(chat('RM900k, 2 bedroom in Cheras', draftTurns))?.pillar).toBe('finder')
+  })
+
+  it('a refinement with no signal returns null so the classifier (which sees the draft) decides', () => {
+    expect(heuristicChatPillar(chat('make it shorter please', draftTurns))).toBeNull()
+  })
+
+  it('an assistant turn that says "reply" never routes by itself', () => {
+    const turns = [{ role: 'assistant', content: 'Please paste the message and I will draft a reply.' }]
+    expect(heuristicChatPillar([...turns, { role: 'user', content: 'ok' }])).toBeNull()
+  })
+
+  it('an empty or missing user message is null', () => {
+    expect(heuristicChatPillar([])).toBeNull()
+    expect(heuristicChatPillar(chat('   '))).toBeNull()
+  })
+})

@@ -1,4 +1,7 @@
 # evals/gold/reply-cold-prospect.yaml — Reply cold-prospect gold set (Phase 4, REPLY-05)
+# quick-kayinleong-116: lead-free. The chat has no lead and no mode switch; the promptfoo provider sends
+# only {messages, cid}, and each prompt below is detected as a pasted client message / reply request by
+# the router (heuristicChatPillar -> reply), so no leadId or override is needed or sent.
 #
 # Cold-prospect inbound WhatsApp pastes → the drafted reply MUST use a
 # QUALIFYING-QUESTIONS framework (budget / timeline / area), NOT an auto-pitch

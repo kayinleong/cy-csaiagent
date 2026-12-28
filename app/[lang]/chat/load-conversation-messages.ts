@@ -30,11 +30,27 @@ import { mapConversationMessages, type RawMessageRecord } from './conversation-m
 const MAX_MESSAGES = 200
 
 /**
+ * Is this the error a read of a conversation that does not exist (any more) produces?
+ *
+ * The messages rule keys on the PARENT doc's ownerUid, so listing the messages of a deleted
+ * (or never-created, or someone else's) conversation is rejected as `permission-denied`
+ * rather than returning an empty list; `not-found` is the Admin-style equivalent. Neither is
+ * a failure worth a console error: the chat shell remembers its last thread id in
+ * localStorage, and a wiped conversation (quick-kayinleong-116) must simply start a fresh
+ * thread (the caller treats the empty result as "nothing to restore").
+ */
+export function isMissingConversationError(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code
+  return code === 'permission-denied' || code === 'not-found'
+}
+
+/**
  * Load and order a conversation's persisted transcript for display.
  *
  * @param cid The conversation document id (e.g. `coach-${uid}`).
- * @returns ChatMessages oldest → newest. Empty array on any read failure
- *          (non-fatal — the caller can still start a fresh exchange).
+ * @returns ChatMessages oldest → newest. Empty array on any read failure, and for a
+ *          conversation that does not exist (non-fatal — the caller can still start a fresh
+ *          exchange; a missing thread is not logged).
  */
 export async function loadConversationMessages(
   cid: string,
@@ -67,6 +83,8 @@ export async function loadConversationMessages(
     })
     return mapConversationMessages(records, hiddenLabel)
   } catch (err) {
+    // A conversation that no longer exists is expected, not an error (see above).
+    if (isMissingConversationError(err)) return []
     // Non-fatal: log the error OBJECT only (Firestore code, no PII) and return
     // empty so the user can still chat. Mirrors conversation-list.tsx (quick-010).
     console.error('[load-conversation-messages] failed to load transcript', err)
