@@ -13,7 +13,7 @@
  *     self-audit), D-24
  *   - 07-UI-SPEC.md Surface 5 (table + filter toolbar + "Load more"; font-mono
  *     for actorUid/targetRef)
- *   - cohorts/page.tsx (admin list-page analog)
+ *   - users/page.tsx (admin list-page analog)
  */
 
 import { getTranslations } from 'next-intl/server'

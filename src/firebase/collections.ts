@@ -27,7 +27,7 @@
  *   18. usageEvents/{eventId} ← Phase-5 per-turn usage counts (QUAL-08; server/Admin-SDK writes; 90d TTL proposed)
  *   19. usageRollups/{key}    ← Phase-5 idempotent daily rollup (QUAL-08/ADMIN-08; server/Admin-SDK writes)
  *   20. erasureRequests/{reqId} ← Phase-5 PDPA erasure ledger (QUAL-09/D-02; server/Admin-SDK writes)
- *   21. cohorts/{cohortId}    ← Phase-7 cohort registry (COH-01/D-01; admin-write, coach/admin-read)
+ *   21. (retired) cohorts/{cohortId} — the cohorts feature was removed in quick-kayinleong-116; firestore.rules still carries the block
  *   22. conversationFlags/{flagId} ← Phase-7 flagged-conversation queue (FLAG-01/D-09; Admin-SDK writes only, content-free reference)
  *   23. appConfig/{configId} ← model-config source of truth (MODEL-01/02; singleton doc appConfig/modelConfig; server/Admin-SDK writes only, client-denied)
  *
@@ -87,14 +87,6 @@ export interface AgentProfileDoc {
   activeLeadIds: string[]
   /** UID of the senior coach managing this agent */
   seniorCoachId: string
-  /**
-   * Phase-7 COH-02: one-cohort-per-agent membership (D-02). Denormalized
-   * cohort reference (NOT a UID array on the cohort doc — 1 MB trap; NOT a
-   * join collection — YAGNI). Cohort filtering reuses `where('cohortId','==',cid)`.
-   * OPTIONAL — absent on pre-Phase-7 docs (backward-compat, no backfill;
-   * mirrors the EscalationDoc.resolvedAt optional-field precedent below).
-   */
-  cohortId?: string
   /**
    * Phase-7 CLOSE-01: first-close signal (D-20). Set by an audited, idempotent
    * "record first close" Server Action (D-21 — records the FIRST close only;
@@ -813,8 +805,11 @@ export interface KnowledgeGapDoc {
  */
 export interface ReplyEditDoc {
   tenantId: TenantId
-  /** The lead this draft was for (per-lead isolation — leadContext/{leadId}). */
-  leadId: string
+  /**
+   * The lead this draft was for. OPTIONAL since quick-kayinleong-116 (the chat has no lead
+   * any more); rows written before that still carry it. Never required by a reader.
+   */
+  leadId?: string
   /** Stable id for the specific draft turn the edit applies to. */
   draftId: string
   /** SOP doc IDs the draft cited — the per-SOP edit-rate group key (ARRAY_CONTAINS). */
@@ -977,32 +972,6 @@ export interface ErasureRequestDoc {
 }
 
 /**
- * Cohort registry record (collection 21, Phase-7 COH-01 / D-01).
- *
- * A cohort is an admin-managed onboarding intake batch. Agents reference their
- * cohort via the denormalized `AgentProfileDoc.cohortId` (one-cohort-per-agent,
- * D-02) — the cohort doc itself holds NO member-UID array (1 MB trap) and NO
- * `seniorCoachId` (downline filtering is applied app-side, RESEARCH Open Q3).
- *
- * Security (firestore.rules match /cohorts):
- *   - admin: full CRUD (admin-only writes are audited, D-03).
- *   - senior-coach: read non-PII cohort metadata only.
- *   - read-only: DENIED by construction — NO read-only grant in the rule block
- *     (D-24 / Pitfall 2; cohort membership is agent-PII-adjacent).
- */
-export interface CohortDoc {
-  tenantId: TenantId
-  /** Human-readable cohort name (e.g. "June 2026 Intake A"). */
-  name: string
-  /** Free-form description of the cohort. */
-  description: string
-  /** Server timestamp at creation (FieldValue.serverTimestamp() on write). */
-  createdAt: Date | FieldValue
-  /** UID of the admin who created the cohort (audit trail). */
-  createdBy: string
-}
-
-/**
  * Flagged-conversation queue record (collection 22, Phase-7 FLAG-01 / D-09).
  *
  * CONTENT-FREE (D-10): stores a `conversationId` REFERENCE only — never any
@@ -1127,7 +1096,6 @@ export const replyEditConverter = makeConverter<ReplyEditDoc>()
 export const usageEventConverter = makeConverter<UsageEventDoc>()
 export const usageRollupConverter = makeConverter<UsageRollupDoc>()
 export const erasureRequestConverter = makeConverter<ErasureRequestDoc>()
-export const cohortConverter = makeConverter<CohortDoc>()
 export const conversationFlagConverter = makeConverter<ConversationFlagDoc>()
 export const modelConfigConverter = makeConverter<ModelConfigDoc>()
 
@@ -1311,20 +1279,6 @@ export function usageRollupsRef(): CollectionReference<UsageRollupDoc> {
  */
 export function erasureRequestsRef(): CollectionReference<ErasureRequestDoc> {
   return adminDb.collection('erasureRequests').withConverter(erasureRequestConverter)
-}
-
-/**
- * Collection 21: cohorts/{cohortId}
- *
- * Phase-7 cohort registry (COH-01 / D-01). Admin-managed onboarding intake
- * batches. Admin-write (audited, D-03); coach/admin-read of cohort metadata.
- * read-only DENIED by construction (no read-only grant in firestore.rules).
- *
- * Agents reference their cohort via AgentProfileDoc.cohortId (one-per-agent,
- * D-02) — the cohort doc holds NO member-UID array (1 MB trap).
- */
-export function cohortsRef(): CollectionReference<CohortDoc> {
-  return adminDb.collection('cohorts').withConverter(cohortConverter)
 }
 
 /**

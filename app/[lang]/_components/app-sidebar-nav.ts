@@ -6,7 +6,7 @@
  * sections — over the EXISTING routes (no route folders moved, hrefs unchanged):
  *
  *   1. Home                        2. Knowledge Management
- *   3. Agents & Cohorts            4. Conversations & Escalations
+ *   3. Agents                      4. Conversations & Escalations
  *   5. Analytics & Performance     6. System & Compliance
  *
  * This module owns ONLY the data + the pure role-filter so it is unit-testable
@@ -30,15 +30,12 @@ import {
   MessagesSquare,
   BarChart3,
   ShieldCheck,
-  Boxes,
   UserCircle,
   UserCog,
   UserPlus,
-  UserSquare,
   Flag,
   ScrollText,
   SlidersHorizontal,
-  MessageSquareText,
 } from 'lucide-react'
 import type { Role } from '@/src/firebase/auth'
 
@@ -50,22 +47,17 @@ export type NavItemKey =
   | 'home'
   | 'kb'
   | 'inventory'
-  | 'whatsappImport'
   | 'dashboard'
   | 'conversations'
   | 'usage'
   | 'roles'
   | 'users'
   // ── Phase-7 net-new surfaces (NAV-01 / D-25) ──────────────────────────────
-  | 'cohorts'
   | 'agentProfiles'
   | 'coachAssignment'
   | 'flags'
   | 'auditLog'
   | 'modelConfig'
-  // ── quick-046: the admin lead registry (the missing producer for the Reply
-  // pillar — Reply requires a leadId and nothing created `leads/{id}` before).
-  | 'leads'
 
 /** The six FIXED section keys (match the `nav.section*` i18n labels + the test). */
 export type SectionKey =
@@ -99,7 +91,7 @@ export interface Section {
  *
  * The `dashboard` route surfaces the downline list, the stall inbox, and the coach
  * funnel/analytics panels on ONE page, reached via the single `dashboard` entry under
- * Agents & Cohorts. The earlier duplicate deep-link entries (Escalations → `#stalls`,
+ * Agents. The earlier duplicate deep-link entries (Escalations → `#stalls`,
  * Coach Analytics → `/dashboard`) and the `daysToFirstClose` deep-link (→ the tile on
  * `/usage`) were removed from the nav per user IA feedback — each pointed at a page
  * already reachable elsewhere, so the nav now has one entry per destination page.
@@ -120,8 +112,6 @@ export function buildSections(lang: string): Section[] {
         // read-only lands on the read-only version-history viewer; admin gets full edit.
         { key: 'kb', href: `/${lang}/kb`, icon: BookOpen, roles: ['admin', 'read-only'] },
         { key: 'inventory', href: `/${lang}/inventory`, icon: Building2, roles: ['admin'] },
-        // Admin-only WhatsApp-export ingest: parse a chat .zip → KB + collateral.
-        { key: 'whatsappImport', href: `/${lang}/whatsapp-import`, icon: MessageSquareText, roles: ['admin'] },
       ],
     },
     {
@@ -129,18 +119,13 @@ export function buildSections(lang: string): Section[] {
       labelKey: 'sectionAgents',
       items: [
         { key: 'dashboard', href: `/${lang}/dashboard`, icon: Users, roles: ['admin', 'senior-coach'] },
-        // ── Phase-7 (D-25): cohorts (admin), agent profiles index (admin + coach),
-        // coach-assignment (admin). read-only excluded from all (D-24).
-        { key: 'cohorts', href: `/${lang}/cohorts`, icon: Boxes, roles: ['admin'] },
+        // ── Phase-7 (D-25): agent profiles index (admin + coach), coach-assignment
+        // (admin). read-only excluded from all (D-24). The cohorts and leads admin
+        // pages were removed in quick-kayinleong-116.
         // agentProfiles → the index route app/[lang]/(coach)/agents/page.tsx (07-03);
         // rows deep-link to agents/[uid]. NOT the [uid]-only drill-in.
         { key: 'agentProfiles', href: `/${lang}/agents`, icon: UserCircle, roles: ['admin', 'senior-coach'] },
         { key: 'coachAssignment', href: `/${lang}/coach-assignment`, icon: UserCog, roles: ['admin'] },
-        // ── quick-046: lead registry. Leads are AGENT-OWNED (the chat Reply picker
-        // is scoped by ownerUid), so the entry belongs in this section. Admin-only:
-        // read-only is denied leadContext entirely (RO-03 / D-24) and senior-coach
-        // has no lead-management surface.
-        { key: 'leads', href: `/${lang}/leads`, icon: UserSquare, roles: ['admin'] },
       ],
     },
     {

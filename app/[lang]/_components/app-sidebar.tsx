@@ -4,7 +4,7 @@
  * app/[lang]/_components/app-sidebar.tsx — role-filtered console navigation.
  *
  * Rendered by ConsoleShell on every console surface. The sidebar is regrouped into
- * the SIX FIXED business sections (Home · Knowledge Management · Agents & Cohorts ·
+ * the SIX FIXED business sections (Home · Knowledge Management · Agents ·
  * Conversations & Escalations · Analytics & Performance · System & Compliance) OVER
  * the existing routes — hrefs are unchanged (no route folder was moved). The section
  * model + the pure role-filter live in `./app-sidebar-nav` (unit-testable without JSX).

@@ -1825,17 +1825,17 @@ rulesSuite('read-only role — RO-01 analytics-reader matrix (T-06-01)', () => {
   })
 })
 
-// ─── 19. AgentProfileDoc Phase-7 optional-field type stubs (COH-02 / CLOSE-01) ─
+// ─── 19. AgentProfileDoc Phase-7 optional-field type stubs (CLOSE-01) ─
 //
-// Type-level backward-compat assertions for the two NEW optional fields added to
-// AgentProfileDoc (cohortId?, firstCloseAt?). NOT emulator-gated — runs offline.
+// Type-level backward-compat assertions for the NEW optional field added to
+// AgentProfileDoc (firstCloseAt?). NOT emulator-gated — runs offline.
 // `npx tsc --noEmit` is the real gate; this describe documents the contract and
 // keeps a runtime touch-point so the type stubs are exercised.
 
-describe('AgentProfileDoc Phase-7 optional fields (COH-02 / CLOSE-01)', () => {
-  it('a doc literal OMITTING cohortId and firstCloseAt still typechecks (backward-compat)', async () => {
+describe('AgentProfileDoc Phase-7 optional fields (CLOSE-01)', () => {
+  it('a doc literal OMITTING firstCloseAt still typechecks (backward-compat)', async () => {
     const { /* type-only import */ } = await import('@/src/firebase/collections')
-    // A pre-Phase-7 doc shape — no cohortId, no firstCloseAt — must remain valid.
+    // A pre-Phase-7 doc shape — no firstCloseAt — must remain valid.
     const legacy: import('@/src/firebase/collections').AgentProfileDoc = {
       tenantId: 'd2',
       journeyStage: 'onboarding',
@@ -1844,11 +1844,10 @@ describe('AgentProfileDoc Phase-7 optional fields (COH-02 / CLOSE-01)', () => {
       activeLeadIds: [],
       seniorCoachId: syntheticSeniorCoach.uid,
     }
-    expect(legacy.cohortId).toBeUndefined()
     expect(legacy.firstCloseAt).toBeUndefined()
   })
 
-  it('a doc literal WITH cohortId and firstCloseAt typechecks (Phase-7 shape)', () => {
+  it('a doc literal WITH firstCloseAt typechecks (Phase-7 shape)', () => {
     const enriched: import('@/src/firebase/collections').AgentProfileDoc = {
       tenantId: 'd2',
       journeyStage: 'producing',
@@ -1856,10 +1855,8 @@ describe('AgentProfileDoc Phase-7 optional fields (COH-02 / CLOSE-01)', () => {
       lastActiveAt: new Date(),
       activeLeadIds: [],
       seniorCoachId: syntheticSeniorCoach.uid,
-      cohortId: 'cohort-2026-intake-a',
       firstCloseAt: new Date('2026-07-01T00:00:00Z'),
     }
-    expect(enriched.cohortId).toBe('cohort-2026-intake-a')
     expect(enriched.firstCloseAt).toBeInstanceOf(Date)
   })
 })

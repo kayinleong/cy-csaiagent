@@ -270,7 +270,7 @@ export class NotInDownlineError extends Error {
 /**
  * A composed, READ-ONLY agent profile (D-04 — NO journey-edit path anywhere).
  *
- * Composes EXISTING data only: the agentProfiles doc (+ cohortId / firstCloseAt),
+ * Composes EXISTING data only: the agentProfiles doc (+ firstCloseAt),
  * that agent's usageRollups, escalation + knowledge-gap counts, and the read-time
  * days-to-first-close. There is intentionally NO write surface here — the profile
  * is a pure projection (PROF-01 / D-04).
@@ -282,8 +282,6 @@ export interface AgentProfile {
   seniorCoachId: string
   lastActiveAt: Date
   activeLeadIds: string[]
-  /** Cohort membership (COH-02 / D-02) — absent on pre-Phase-7 agents. */
-  cohortId: string | null
   /** First-close signal (CLOSE-01 / D-20) — null when no close recorded. */
   firstCloseAt: Date | null
   /** Onboarding start = the agentProfiles doc createTime (Pitfall 4, zero-migration). */
@@ -364,7 +362,6 @@ export async function getAgentProfile(
     seniorCoachId?: string
     lastActiveAt?: unknown
     activeLeadIds?: string[]
-    cohortId?: string
     firstCloseAt?: unknown
   }
 
@@ -411,7 +408,6 @@ export async function getAgentProfile(
     seniorCoachId: data.seniorCoachId ?? '',
     lastActiveAt: toDate(data.lastActiveAt),
     activeLeadIds: data.activeLeadIds ?? [],
-    cohortId: data.cohortId ?? null,
     firstCloseAt,
     onboardingStart,
     daysToFirstClose: days,
@@ -423,7 +419,7 @@ export async function getAgentProfile(
 
 // ─── days-to-first-close aggregate (CLOSE-02 / D-22) ────────────────────────────
 
-/** Org/cohort aggregate of days-to-first-close over agents WITH a recorded close. */
+/** Org-wide aggregate of days-to-first-close over agents WITH a recorded close. */
 export interface DaysToCloseAggregate {
   /** Mean days-to-first-close over agents with a close — null when none. */
   avg: number | null
@@ -456,7 +452,7 @@ export function aggregateDaysToFirstClose(samples: Array<number | null>): DaysTo
 }
 
 /**
- * Org/cohort days-to-first-close aggregate over ALL agent profiles (CLOSE-02 / D-22).
+ * Org-wide days-to-first-close aggregate over ALL agent profiles (CLOSE-02 / D-22).
  *
  * Read-time composition (NO stored metric, NO new pipeline — D-22): reads the
  * agentProfiles collection, computes each agent's days-to-first-close from the doc
@@ -465,26 +461,17 @@ export function aggregateDaysToFirstClose(samples: Array<number | null>): DaysTo
  * excluded from the average (never counted as 0 — that would understate ramp time);
  * the UI renders an em-dash when `closedCount === 0`.
  *
- * Admin scope only (the org/cohort aggregate is an admin Analytics surface — D-24).
+ * Admin scope only (the org-wide aggregate is an admin Analytics surface — D-24).
  * Caller is expected to have gated to admin before invoking.
- *
- * @param opts.cohortId  Optional cohort filter — aggregate over one cohort only.
  */
-export async function getOrgDaysToFirstClose(opts?: {
-  cohortId?: string
-}): Promise<DaysToCloseAggregate> {
-  let query = agentProfilesRef() as unknown as {
-    where: (field: string, op: string, value: unknown) => typeof query
+export async function getOrgDaysToFirstClose(): Promise<DaysToCloseAggregate> {
+  const query = agentProfilesRef() as unknown as {
     get: () => Promise<{
       docs: Array<{
         createTime?: { toDate: () => Date }
         data: () => Record<string, unknown>
       }>
     }>
-  }
-
-  if (opts?.cohortId) {
-    query = query.where('cohortId', '==', opts.cohortId)
   }
 
   let snap: Awaited<ReturnType<typeof query.get>>

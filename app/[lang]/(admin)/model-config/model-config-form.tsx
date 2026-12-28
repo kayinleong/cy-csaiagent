@@ -22,7 +22,7 @@
  *   - MODEL-02, D-15/16/17, D-24
  *   - 07-UI-SPEC.md Surface 6 (per-pillar cards, neutral-primary confirm,
  *     ETag-conflict + propagation copy)
- *   - cohorts/cohort-management.tsx (useTransition + sonner + AlertDialog analog)
+ *   - users/add-user-form.tsx (useTransition + sonner + AlertDialog analog)
  */
 
 import { useState, useTransition } from 'react'

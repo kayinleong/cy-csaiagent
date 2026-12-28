@@ -8,7 +8,7 @@
  * no way to CREATE a brand-new account from the console (only the CLI
  * scripts/set-claims.ts, which assumes the UID already exists).
  *
- * Three-layer admin gate (mirrors roles/actions.ts + cohorts/actions.ts):
+ * Three-layer admin gate (mirrors roles/actions.ts):
  *   Layer 1: (admin)/layout.tsx admits admin + read-only into the group.
  *   Layer 2: users/page.tsx (RSC) requireRole({ allowed: ['admin'] }) — read-only DENIED.
  *   Layer 3: this Server Action asserts role === 'admin' from the VERIFIED token
@@ -24,7 +24,8 @@
  * sanctioned claim path. Email is PII: validated + passed to the Admin SDK
  * server-side, but NEVER logged and NEVER placed in the audit `raw` map.
  *
- * No cohort is collected or written at creation time (quick-kayinleong-114).
+ * No cohort is collected or written at creation time (quick-kayinleong-114);
+ * the cohort feature itself was removed in quick-kayinleong-116.
  */
 
 import { cookies } from 'next/headers'

@@ -122,7 +122,7 @@ export default async function AgentProfilePage({ params }: PageProps) {
       </div>
 
       {/* Metric tiles (mirror usage-dashboard.tsx rhythm: text-2xl numerals in gap-6) */}
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
         <Card>
           <CardContent className="pt-6">
             <p className="text-xs text-muted-foreground">{t('tileDaysToClose')}</p>
@@ -130,12 +130,6 @@ export default async function AgentProfilePage({ params }: PageProps) {
             {daysToClose == null ? (
               <p className="mt-1 text-xs text-muted-foreground">{t('noCloseYet')}</p>
             ) : null}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <p className="text-xs text-muted-foreground">{t('tileActiveLeads')}</p>
-            <span className="text-2xl font-bold">{profile.activeLeadIds.length}</span>
           </CardContent>
         </Card>
         <Card>

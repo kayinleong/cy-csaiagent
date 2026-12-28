@@ -206,7 +206,6 @@ export function ConversationViewer({ lang: _lang, initialCid = null }: Conversat
               <TableHead>{t('colConversation')}</TableHead>
               <TableHead className="hidden lg:table-cell">{t('colPillar')}</TableHead>
               <TableHead>{t('colAgent')}</TableHead>
-              <TableHead className="hidden lg:table-cell">{t('colLead')}</TableHead>
               <TableHead>{t('colLastMessage')}</TableHead>
               <TableHead />
             </TableRow>
@@ -222,9 +221,6 @@ export function ConversationViewer({ lang: _lang, initialCid = null }: Conversat
                 </TableCell>
                 <TableCell className="whitespace-normal break-all text-xs text-muted-foreground lg:whitespace-nowrap lg:break-normal">
                   {conv.agentEmail ?? (conv.agentRef ? `${conv.agentRef.slice(0, 8)}…` : '—')}
-                </TableCell>
-                <TableCell className="hidden font-mono text-xs text-muted-foreground lg:table-cell">
-                  {conv.leadRef ? `${conv.leadRef.slice(0, 8)}…` : '—'}
                 </TableCell>
                 <TableCell className="text-xs text-muted-foreground">
                   {formatRelativeTime(conv.lastMessageAt)}

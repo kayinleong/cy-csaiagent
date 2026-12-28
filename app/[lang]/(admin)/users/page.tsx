@@ -8,9 +8,9 @@
  *   2. AddUserForm — create a new account + grant a role (quick-023).
  *
  * Gate: requireRole({ allowed: ['admin'] }) — the single tested gate helper
- * (same as cohorts/page.tsx).
+ * (same as roles/page.tsx).
  *
- * Analogs: cohorts/page.tsx (RSC gate + server-fetch → client island), roles/page.tsx.
+ * Analogs: roles/page.tsx (RSC gate + server-fetch → client island).
  */
 
 import { getTranslations } from 'next-intl/server'

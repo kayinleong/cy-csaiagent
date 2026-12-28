@@ -12,7 +12,7 @@
  * References:
  *   - MODEL-01/02, D-15/16/17 (admin-only, model-agnostic, ETag publish), D-24
  *   - 07-UI-SPEC.md Surface 6 (per-pillar cards + neutral-primary publish confirm)
- *   - cohorts/page.tsx (admin list-page analog)
+ *   - users/page.tsx (admin list-page analog)
  */
 
 import { getTranslations } from 'next-intl/server'

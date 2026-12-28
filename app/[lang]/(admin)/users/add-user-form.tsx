@@ -5,10 +5,10 @@
  *
  * Creates a brand-new Firebase Auth account and grants it a role via the
  * admin-gated createUser Server Action. Submits with useTransition + sonner
- * toast (same pattern as role-assignment.tsx / cohort-management.tsx).
+ * toast (same pattern as role-assignment.tsx).
  *
- * No cohort is asked for here — cohort membership is not part of user creation
- * (quick-kayinleong-114). The cohort data model and the Cohorts admin page are unchanged.
+ * No cohort is asked for here — the cohort feature was removed entirely
+ * (quick-kayinleong-114 hid it from this form; quick-kayinleong-116 removed it).
  *
  * All strings resolve from the adminUsers.* namespace (trilingual — hard constraint).
  * Server-side error codes are mapped to localized copy via errorKey().

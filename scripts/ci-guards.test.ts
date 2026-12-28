@@ -50,13 +50,12 @@ function nonCommentLinesOf(absPath: string): string[] {
 // ─── Guard 1: no hard-coded model ID in Phase-7 surfaces ─────────────────────
 
 describe('Guard 1 — no hard-coded model ID in Phase-7 surfaces (T-07-04 / D-15)', () => {
-  it('no Phase-7 model-config/cohort surface contains a claude-*/gemini-* literal', () => {
+  it('no Phase-7 model-config surface contains a claude-*/gemini-* literal', () => {
     // The model-config UI must resolve from Remote Config; the SOLE allowed literal
     // home (src/llm/provider.ts REMOTE_CONFIG_FALLBACKS) is excluded by the glob.
     const files = fg.sync(
       [
         'app/**/(admin)/model-config/**/*.{ts,tsx}',
-        'app/**/(admin)/cohorts/**/*.{ts,tsx}',
       ],
       { cwd: ROOT, absolute: true, ignore: ['**/*.test.ts', '**/*.test.tsx'] },
     )

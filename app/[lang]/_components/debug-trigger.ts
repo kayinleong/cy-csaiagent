@@ -25,7 +25,7 @@ export interface KeypressTarget {
 /**
  * True when a keydown should count toward the unlock burst: the unlock key was
  * pressed (case-insensitive) AND the user is not typing into a form field. This
- * stops a literal "e" typed into a KB/cohort/search input from triggering it.
+ * stops a literal "e" typed into a KB/search input from triggering it.
  */
 export function isUnlockKeypress(key: string, target: KeypressTarget | null): boolean {
   if (key.toLowerCase() !== DEBUG_UNLOCK_KEY) return false

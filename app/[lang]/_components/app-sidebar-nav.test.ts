@@ -2,7 +2,7 @@
  * app/[lang]/_components/app-sidebar-nav.test.ts — 6-section role-filtered nav (IA-01, RED scaffold).
  *
  * Phase 6 regroups the flat 8-item sidebar into the SIX FIXED business sections
- * (Home · Knowledge Management · Agents & Cohorts · Conversations & Escalations ·
+ * (Home · Knowledge Management · Agents · Conversations & Escalations ·
  * Analytics & Performance · System & Compliance) OVER the existing routes (no route
  * folders moved). Wave 4 extracts the section definitions + the role-filter into a
  * PURE, testable module `./app-sidebar-nav` (the `'use client'` component imports it),
@@ -11,7 +11,7 @@
  *
  * Per-role visibility (06-CONTEXT lock + RESEARCH sidebar example):
  *   - admin      → sees ALL 6 sections.
- *   - senior-coach → Home + Agents & Cohorts (+ Conversations escalations + coach
+ *   - senior-coach → Home + Agents (+ Conversations escalations + coach
  *                    Analytics); NOT roles.
  *   - read-only  → EXACTLY Home + Analytics (usage) + KB version-history read;
  *                  NOT inventory/conversations/roles/dashboard.
@@ -96,6 +96,21 @@ describe('app-sidebar 6-section IA — section definitions (IA-01)', () => {
 })
 
 describe('app-sidebar role-filter — per-role visibility (RO-01 least-privilege)', () => {
+  it('no role sees the removed whatsappImport / cohorts / leads nav items, and no href points at them (quick-kayinleong-116)', async () => {
+    const { visibleSectionsForRole } = await loadNav()
+    for (const role of ['admin', 'senior-coach', 'read-only'] as unknown as Role[]) {
+      const sections = visibleSectionsForRole!(role, LANG)
+      const keys = visibleItemKeys(sections)
+      expect(keys).not.toContain('whatsappImport')
+      expect(keys).not.toContain('cohorts')
+      expect(keys).not.toContain('leads')
+      const hrefs = sections.flatMap((sec) => sec.items.map((i) => i.href))
+      for (const gone of ['/whatsapp-import', '/cohorts', '/leads']) {
+        expect(hrefs.some((h) => h.includes(gone))).toBe(false)
+      }
+    }
+  })
+
   it('no role sees the removed integrations / erasure / pdpaSettings nav items (quick-kayinleong-114)', async () => {
     const { visibleSectionsForRole } = await loadNav()
     for (const role of ['admin', 'senior-coach', 'read-only'] as unknown as Role[]) {
@@ -146,7 +161,7 @@ describe('app-sidebar role-filter — per-role visibility (RO-01 least-privilege
 // ─── Phase-7 NAV-01: 7 net-new nav items, section placement + read-only blindness ──
 //
 // Phase 7 adds net-new nav items across 3 of the existing Phase-6 sections
-// (D-25): cohorts + agentProfiles + coachAssignment → Agents & Cohorts; flags →
+// (D-25): agentProfiles + coachAssignment → Agents; flags →
 // Conversations & Escalations; auditLog + modelConfig → System &
 // Compliance. (daysToFirstClose has NO nav row — its tile lives on /usage.)
 //
@@ -161,7 +176,6 @@ describe('app-sidebar role-filter — per-role visibility (RO-01 least-privilege
 // aggregate tile lives ON the /usage page, so the standalone deep-link nav entry was
 // redundant. The metric still renders on the usage dashboard; it just has no nav row.
 const PHASE7_NAV_KEYS = [
-  'cohorts',
   'agentProfiles',
   'coachAssignment',
   'flags',
@@ -170,7 +184,6 @@ const PHASE7_NAV_KEYS = [
 ] as const
 
 const PHASE7_SECTION_PLACEMENT: Record<string, string> = {
-  cohorts: 'agents',
   agentProfiles: 'agents',
   coachAssignment: 'agents',
   flags: 'conversations',
@@ -207,7 +220,6 @@ describe('Phase-7 nav — 7 net-new items, placement + read-only blindness (NAV-
     expect(keys).toContain('agentProfiles')
 
     // Admin-only Phase-7 surfaces — never visible to a coach
-    expect(keys).not.toContain('cohorts')
     expect(keys).not.toContain('coachAssignment')
     expect(keys).not.toContain('auditLog')
     expect(keys).not.toContain('modelConfig')

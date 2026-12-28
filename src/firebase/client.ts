@@ -34,11 +34,11 @@
  * Migrated call sites:
  *   - app/[lang]/chat/conversation-list.tsx                        (getClientDb)
  *   - app/[lang]/chat/load-conversation-messages.ts                (getClientDb)
- *   - app/[lang]/(admin)/whatsapp-import/whatsapp-import-form.tsx  (getClientStorage)
+ *   - (getClientStorage has no caller since the WhatsApp-import page was removed in quick-kayinleong-116)
  *
  * Persistence NOTE: `clientAuth` MUST stay eagerly initialized. LOCAL (IndexedDB)
  * persistence rehydration starts when `getAuth()` runs, and `clientAuth.currentUser` is
- * read by the chat + whatsapp-import surfaces (AUTH-05). Making Auth lazy would change
+ * read by the chat surface (AUTH-05). Making Auth lazy would change
  * auth-readiness timing that other code depends on — chat-input already has to
  * `await clientAuth.authStateReady()` before its first read for exactly this reason.
  */

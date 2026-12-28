@@ -12,7 +12,7 @@
  * Kept in its own file rather than appended to a users/actions.test.ts: createUser needs
  * a much heavier adminAuth mock, and mixing the two would couple these cases to it.
  *
- * Mirrors the vi.hoisted() dance in (admin)/leads/actions.test.ts — a plain module-scope
+ * Uses the vi.hoisted() dance — a plain module-scope
  * const would still be in its TDZ when the hoisted vi.mock factories run.
  */
 

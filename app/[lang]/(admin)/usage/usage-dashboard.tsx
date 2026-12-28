@@ -107,7 +107,7 @@ export interface UsageDashboardProps {
   staleWatchdog: boolean
   latestRollupRelative: string | null
   /**
-   * Org/cohort days-to-first-close aggregate (CLOSE-02 / D-22). Read-time only.
+   * Org-wide days-to-first-close aggregate (CLOSE-02 / D-22). Read-time only.
    * `avg`/`median` are null (→ em-dash) when no agent has a recorded close.
    * Admin-only surface section (read-only never reaches it — D-24).
    */

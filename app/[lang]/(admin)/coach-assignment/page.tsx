@@ -3,7 +3,7 @@
  *
  * Admin-ONLY surface (D-07: a senior-coach can NEVER reassign their own downline;
  * D-24: read-only is NOT in the allow-list → denied). Lives in the (admin) route
- * group (Agents & Cohorts section, D-25).
+ * group (Agents section, D-25).
  *
  * Loads the user roster server-side (reusing the admin-gated listUsersWithRoles
  * from roles/actions) so the island can offer agent + new-coach pickers. The

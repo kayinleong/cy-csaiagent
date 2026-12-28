@@ -346,7 +346,7 @@ export async function flagConversation(
     // Content-free write (D-10): conversationId reference ONLY, no message content.
     const flagRef = await conversationFlagsRef().add({
       // The converter stamps tenantId on every write; set it explicitly too to
-      // satisfy WithFieldValue<ConversationFlagDoc> (mirrors cohorts/actions.ts:92).
+      // satisfy WithFieldValue<ConversationFlagDoc>.
       tenantId: TENANT_ID,
       conversationId,
       flaggedByUid: user.uid,
