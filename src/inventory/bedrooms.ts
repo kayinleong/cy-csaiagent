@@ -10,8 +10,8 @@
  *
  *   - `parseBedroomRange`: a range such as "1 bedroom up to 4+1 bedroom" read from `raw` (D7).
  *   - `bedroomsText`: the Beds column text, "1–3+1" (D7).
- *   - `bedroomFit`: does this project offer exactly N bedrooms, at what price, or is it sold out
- *     (D2, D3, D4).
+ *   - `bedroomFit`: does this project offer exactly N bedrooms (or any count in a set such as
+ *     "2 or 3"), at what price, or is it sold out (D2, D3, D4; quick-kayinleong-117 F1/F2).
  *
  * D2: a request for N bedrooms matches `bedrooms === N` exactly. A "3+1" is stored as 3 and so
  * counts for 3. A 4-bed never counts for a 3-bed request, and neither does a 2-bed.
@@ -38,7 +38,34 @@ export interface BedroomLayout {
   bedroomsText: string
   /** The layout's own price: positive priceMinRM, else positive grossMinRM. Never an estimate. */
   priceRM: number
+  /**
+   * The layout's own top price (quick-kayinleong-117, F2): positive priceMaxRM, else positive
+   * grossMaxRM, never below `priceRM`. null when the layout states no top price.
+   */
+  priceMaxRM: number | null
   sizeSqft: number | null
+}
+
+/**
+ * The bedroom counts a request accepts (quick-kayinleong-117, F1): "3" is { min: 3, max: 3 },
+ * "2 or 3" and "2-3" are { min: 2, max: 3 }.
+ */
+export interface BedroomSet {
+  min: number
+  max: number
+}
+
+/** The budget a layout is checked against (quick-kayinleong-117, F2). null = that side is open. */
+export interface BedroomBudget {
+  priceMin: number | null
+  priceMax: number | null
+}
+
+export interface BedroomFitOptions {
+  /** The project's top price when it is a real stated or layout price (never a psf estimate). */
+  projectTopRM?: number | null
+  /** The budget; absent or fully open leaves the layout choice exactly as before 117. */
+  budget?: BedroomBudget
 }
 
 export type BedroomFit =
@@ -51,6 +78,11 @@ export type BedroomFit =
     }
   | { status: 'sold_out'; soldOutLabels: string[] }
   | { status: 'not_offered' }
+  /**
+   * Priced layouts of the requested count exist, and every one tops out below the budget floor
+   * (quick-kayinleong-117, F2). Never a match and never a closest option.
+   */
+  | { status: 'below_budget' }
   | { status: 'unknown' }
 
 const MAX_LABEL_CHARS = 60
@@ -94,7 +126,7 @@ export function parseBedroomRange(raw: unknown): BedroomRange | null {
 }
 
 type LayoutLike = Pick<UnitTypeEntry, 'label' | 'raw' | 'bedrooms' | 'soldOut'> &
-  Partial<Pick<UnitTypeEntry, 'sizeSqft' | 'priceMinRM' | 'grossMinRM'>>
+  Partial<Pick<UnitTypeEntry, 'sizeSqft' | 'priceMinRM' | 'priceMaxRM' | 'grossMinRM' | 'grossMaxRM'>>
 
 /** The usable layout entries: objects only, so a malformed stored value never throws. */
 function layoutsOf(doc: Pick<ProjectDoc, 'unitTypes'>): LayoutLike[] {
@@ -156,49 +188,92 @@ export function bedroomsText(doc: Pick<ProjectDoc, 'unitTypes' | 'bedrooms'>): s
   return project !== null && project > 0 ? String(project) : null
 }
 
+/** A bedroom count or a set, as a `{min, max}` set. */
+function asSet(n: number | BedroomSet): BedroomSet {
+  return typeof n === 'number' ? { min: n, max: n } : n
+}
+
+interface PricedLayout {
+  u: LayoutLike
+  lo: number
+  hi: number
+}
+
 /**
- * Does this project offer EXACTLY `n` bedrooms, and at what price? (D2, D3, D4, D7)
+ * Does this project offer EXACTLY the requested bedroom count(s), and at what price?
+ * (D2, D3, D4, D7; quick-kayinleong-117 F1, F2)
  *
- * `projectFromRM` is the project's from price when it is a real stated or layout price, never a
- * psf estimate (the caller decides), used only when the project states a bedroom count but no
- * layout does.
+ * `n` is one count or a set `{min, max}` ("2 or 3"). A layout counts when `min <= bedrooms <=
+ * max`. `projectFromRM` is the project's from price when it is a real stated or layout price,
+ * never a psf estimate (the caller decides), used only when the project states a bedroom count
+ * but no layout does.
  *
- *   - Some layout states bedrooms: layouts with `bedrooms === n` decide. One not sold out is
- *     `available` (the cheapest priced one gives `priceRM` and `layout`; none priced gives
- *     null). All sold out is `sold_out`. None is `not_offered`.
+ *   - Some layout states bedrooms: layouts in the set decide. One not sold out is `available`;
+ *     all sold out is `sold_out`; none is `not_offered`.
+ *   - Layout choice (F2). Each priced layout has the range lo = priceMinRM ?? grossMinRM to hi =
+ *     priceMaxRM ?? grossMaxRM ?? lo. With a budget it FITS when `hi >= priceMin` and `lo <=
+ *     priceMax`. The cheapest fitting layout whose lo is inside the budget is chosen, else the
+ *     cheapest one that straddles the floor. With no fit: `available` with the cheapest layout
+ *     above the budget (the caller places it as over budget), else, when every priced layout
+ *     tops out below the floor, `below_budget`. No budget: the cheapest priced layout, as before.
+ *     An unpriced available layout and no priced one that fits or is over: `available` with a
+ *     null price.
  *   - No layout states bedrooms: a range parsed from the raw text decides (`available` with no
- *     price when it includes n, `not_offered` when it does not); else the project `bedrooms`
- *     (equal to n: `available` at the from price; above n: `not_offered`); else `unknown`.
+ *     price when it intersects the set, `not_offered` when it does not); else the project
+ *     `bedrooms` (inside the set: `available` at the from price, judged against the project
+ *     [from, top] range; above max: `not_offered`); else `unknown`.
  */
 export function bedroomFit(
   doc: Pick<ProjectDoc, 'unitTypes' | 'bedrooms'>,
-  n: number,
+  n: number | BedroomSet,
   projectFromRM: number | null,
+  options: BedroomFitOptions = {},
 ): BedroomFit {
+  const set = asSet(n)
+  const inSet = (count: number) => set.min <= count && count <= set.max
+  const floor = options.budget?.priceMin ?? 0
+  const cap = options.budget?.priceMax ?? Number.POSITIVE_INFINITY
   const layouts = layoutsOf(doc)
 
   if (layouts.some((u) => finiteOrNull(u.bedrooms) !== null)) {
-    const ofN = layouts.filter((u) => u.bedrooms === n)
+    const ofN = layouts.filter((u) => typeof u.bedrooms === 'number' && Number.isFinite(u.bedrooms) && inSet(u.bedrooms))
     if (ofN.length === 0) return { status: 'not_offered' }
     const open = ofN.filter((u) => u.soldOut !== true)
     if (open.length === 0) {
       return { status: 'sold_out', soldOutLabels: ofN.map((u) => cleanLabel(u.label)).filter((l) => l.length > 0) }
     }
-    let best: { u: LayoutLike; price: number } | null = null
+    const priced: PricedLayout[] = []
     for (const u of open) {
-      const price = positiveOrNull(u.priceMinRM) ?? positiveOrNull(u.grossMinRM)
-      if (price !== null && (best === null || price < best.price)) best = { u, price }
+      const lo = positiveOrNull(u.priceMinRM) ?? positiveOrNull(u.grossMinRM)
+      if (lo === null) continue
+      const top = positiveOrNull(u.priceMaxRM) ?? positiveOrNull(u.grossMaxRM)
+      priced.push({ u, lo, hi: Math.max(lo, top ?? lo) })
     }
-    if (best === null) return { status: 'available', priceRM: null, layout: null, source: 'layouts' }
+    const cheapest = (list: PricedLayout[]) => list.reduce((a, b) => (b.lo < a.lo ? b : a))
+
+    let chosen: PricedLayout | null = null
+    const fitting = priced.filter((p) => p.hi >= floor && p.lo <= cap)
+    if (fitting.length > 0) {
+      const inside = fitting.filter((p) => p.lo >= floor)
+      chosen = cheapest(inside.length > 0 ? inside : fitting)
+    } else if (priced.length > 0) {
+      const over = priced.filter((p) => p.lo > cap)
+      if (over.length > 0) chosen = cheapest(over)
+      else if (priced.length === open.length) return { status: 'below_budget' }
+      // else: every priced layout tops out below the floor and an unpriced one could fit.
+    }
+    if (chosen === null) return { status: 'available', priceRM: null, layout: null, source: 'layouts' }
+    const top = positiveOrNull(chosen.u.priceMaxRM) ?? positiveOrNull(chosen.u.grossMaxRM)
     return {
       status: 'available',
-      priceRM: best.price,
+      priceRM: chosen.lo,
       layout: {
-        label: cleanLabel(best.u.label),
-        bedrooms: n,
-        bedroomsText: `${n}${hasPlusOne(best.u) ? '+1' : ''}`,
-        priceRM: best.price,
-        sizeSqft: positiveOrNull(best.u.sizeSqft),
+        label: cleanLabel(chosen.u.label),
+        bedrooms: chosen.u.bedrooms as number,
+        bedroomsText: `${chosen.u.bedrooms as number}${hasPlusOne(chosen.u) ? '+1' : ''}`,
+        priceRM: chosen.lo,
+        priceMaxRM: top !== null ? Math.max(top, chosen.lo) : null,
+        sizeSqft: positiveOrNull(chosen.u.sizeSqft),
       },
       source: 'layouts',
     }
@@ -206,15 +281,23 @@ export function bedroomFit(
 
   const range = rawRangeOf(layouts)
   if (range !== null) {
-    return range.min <= n && n <= range.max
+    return range.min <= set.max && set.min <= range.max
       ? { status: 'available', priceRM: null, layout: null, source: 'range' }
       : { status: 'not_offered' }
   }
 
   const project = finiteOrNull(doc.bedrooms)
   if (project !== null && project > 0) {
-    if (project === n) return { status: 'available', priceRM: projectFromRM, layout: null, source: 'project' }
-    if (project > n) return { status: 'not_offered' }
+    if (inSet(project)) {
+      // The project minimum is in the set, so the cheapest unit is a requested-count one. Judge it
+      // by the project [from, top] range (F2); a project with no from price stays unpriced.
+      if (projectFromRM !== null && options.budget !== undefined) {
+        const top = Math.max(options.projectTopRM ?? projectFromRM, projectFromRM)
+        if (top < floor) return { status: 'below_budget' }
+      }
+      return { status: 'available', priceRM: projectFromRM, layout: null, source: 'project' }
+    }
+    if (project > set.max) return { status: 'not_offered' }
   }
   return { status: 'unknown' }
 }

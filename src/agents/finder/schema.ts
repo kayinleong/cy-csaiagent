@@ -100,6 +100,12 @@ export const CriteriaSchema = z.object({
   bedrooms: z.number().nullable(),
 
   /**
+   * The largest accepted bedroom count for a range request ("2 or 3 bedroom" is bedrooms 2,
+   * bedroomsMax 3; quick-kayinleong-117). null/absent means the exact count in `bedrooms`.
+   */
+  bedroomsMax: z.number().nullable().optional(),
+
+  /**
    * Property type (quick-kayinleong-098). Omitted means 'residential' (searchProjects applies
    * the default): an office only belongs in a shortlist when the lead asks for commercial
    * space. 'any' skips the gate.
@@ -350,6 +356,12 @@ export const FinderRowSchema = z.object({
    * `priceValue` (the project's cheapest unit of any size) in the Price cell.
    */
   bedroomPriceRM: z.number().optional(),
+  /**
+   * That layout's top price (quick-kayinleong-117, F2). SERVER-computed and set ONLY when the layout
+   * starts under the budget floor and reaches it: the Price cell then reads "RM 1,200,000 -
+   * 1,690,000" so the row never looks under budget. Absent otherwise.
+   */
+  bedroomPriceMaxRM: z.number().optional(),
   /** That layout, as "3+1, Type M2" (quick-kayinleong-113). SERVER-computed. */
   bedroomLayoutLabel: z.string().min(1).max(80).optional(),
   /** The bedroom count the search asked for (quick-kayinleong-113). SERVER-computed; drives headings and notes. */

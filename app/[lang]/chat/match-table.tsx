@@ -122,6 +122,18 @@ export function formatPrice(priceValue: number): string | null {
 }
 
 /**
+ * Format a price range, "RM 1,200,000 – 1,690,000" (quick-kayinleong-117, F2): the chosen layout
+ * starts under the budget floor and reaches it, so the cell shows both ends. Falls back to the
+ * from price alone when the top is missing or not above it, and to null when the from price is
+ * not a real price.
+ */
+export function formatPriceRange(from: number, to: number | undefined): string | null {
+  const start = formatPrice(from)
+  if (start === null || typeof to !== 'number' || !Number.isFinite(to) || to <= from) return start
+  return `${start} – ${to.toLocaleString('en-MY', { maximumFractionDigits: 0 })}`
+}
+
+/**
  * Format a built-up sqft range, or null when the project has no size on record
  * (16 of 82 — `extractSizeRange` returned null and the backfill wrote null).
  *
@@ -267,11 +279,10 @@ export function MatchTable({ rows, matches, summaries, heading, onAsk, className
             const noPrice = row.alternative === 'no_price'
             const price = noPrice
               ? null
-              : formatPrice(
-                  typeof row.bedroomPriceRM === 'number' && row.bedroomPriceRM > 0
-                    ? row.bedroomPriceRM
-                    : row.priceValue,
-                )
+              : typeof row.bedroomPriceRM === 'number' && row.bedroomPriceRM > 0
+                ? // quick-kayinleong-117 (F2): a layout that straddles the budget floor shows its range.
+                  formatPriceRange(row.bedroomPriceRM, row.bedroomPriceMaxRM)
+                : formatPrice(row.priceValue)
             const size = formatSize(row.sizeMinSqft, row.sizeMaxSqft)
             const entry = entryById.get(row.projectId)
             const inline = hasDetails(entry)

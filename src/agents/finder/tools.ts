@@ -243,6 +243,9 @@ function toFinderRow(m: ProjectMatch, locationPref: string | null): FinderRow {
           bedroomCount: m.bedroomLayout.bedrooms,
         }
       : {}),
+    // quick-kayinleong-117 (F2): the chosen layout starts under the budget floor and reaches it, so
+    // the Price cell shows its whole range.
+    ...(m.bedroomPriceMaxRM !== undefined ? { bedroomPriceMaxRM: m.bedroomPriceMaxRM } : {}),
     // quick-kayinleong-113 (D6): why a row has no price. The UI never formats a price for it.
     ...(m.alternative?.kind === 'no_price'
       ? {
@@ -370,6 +373,8 @@ export function makeSearchProjectsTool(userLang: 'en' | 'ms' | 'zh', sink?: Find
       'carry `noPrice` (in-area projects the search cannot price for this request: say "no price ' +
       'indicated", never call them a match and never quote a price for them) and `soldOutForBedrooms` ' +
       '(projects whose layouts of that bedroom count are all sold out: a note, never a suggestion). ' +
+      'A price or bedrooms no_match also carries `pricedInArea`, the number of projects in the area with a ' +
+      'price on record: 0 means the area has no priced project at all. ' +
       'If the request states at most one of area / budget / bedrooms / purpose / tenure, the tool returns ' +
       'needs_clarification with the missing items instead of searching: then ask for them in a ' +
       'clarifyingQuestion and do not call the tool again this turn. ' +
@@ -392,7 +397,23 @@ export function makeSearchProjectsTool(userLang: 'en' | 'ms' | 'zh', sink?: Find
       bumiputera: z.boolean().nullable().describe('Bumiputera status — determines bumiQuota filter. null if not stated.'),
       locationPref: z.string().nullable().describe('Location preference (e.g. "Cheras, KL"). null if not stated.'),
       tenurePref: z.string().nullable().describe('Preferred tenure (e.g. "freehold"). null if not stated.'),
-      bedrooms: z.number().nullable().describe('Preferred number of bedrooms. null if not stated.'),
+      bedrooms: z
+        .number()
+        .nullable()
+        .describe(
+          'Preferred number of bedrooms. null if not stated. For a range ("2 or 3 bedroom", "2-3", ' +
+            '"2 to 3") this is the SMALLEST count and bedroomsMax is the largest.',
+        ),
+      bedroomsMax: z
+        .number()
+        .nullable()
+        .optional()
+        .describe(
+          'The LARGEST acceptable bedroom count, only for a range the lead states ("2 or 3 bedroom" is ' +
+            'bedrooms 2 and bedroomsMax 3). Omit it, or leave null, for a single count: "3 bedroom" is ' +
+            'bedrooms 3 only. A whole number from bedrooms to 10. Never set it to widen a search the lead ' +
+            'did not widen.',
+        ),
       // Optional, not .default(): omitted means residential inside searchProjects, and a
       // default would make the field required in execute()'s input type for every caller.
       propertyType: z
@@ -413,7 +434,18 @@ export function makeSearchProjectsTool(userLang: 'en' | 'ms' | 'zh', sink?: Find
             'another way (a named developer, or a project name you are looking up after projectDetail ' +
             'returned not_found). Never set it to avoid asking. Omitted means false.',
         ),
-    }),
+    }).refine(
+      // quick-kayinleong-117 (F1): a bedroom range must be 0 <= bedrooms <= bedroomsMax <= 10, whole numbers.
+      (v) =>
+        v.bedroomsMax == null ||
+        (v.bedrooms !== null &&
+          Number.isInteger(v.bedrooms) &&
+          Number.isInteger(v.bedroomsMax) &&
+          v.bedrooms >= 0 &&
+          v.bedrooms <= v.bedroomsMax &&
+          v.bedroomsMax <= 10),
+      { message: 'bedroomsMax needs whole-number bedrooms, and 0 <= bedrooms <= bedroomsMax <= 10', path: ['bedroomsMax'] },
+    ),
     execute: async (input): Promise<SearchResult | ClarificationNeeded | ToolFailure> =>
       // READ-ONLY: calls searchProjects, no Firestore writes.
       // Infra errors (Gemini embed auth, Firestore, network) are caught and returned
@@ -434,6 +466,7 @@ export function makeSearchProjectsTool(userLang: 'en' | 'ms' | 'zh', sink?: Find
           bumiputera: input.bumiputera,
           locationPref: input.locationPref,
           bedrooms: input.bedrooms,
+          bedroomsMax: input.bedroomsMax ?? null,
           propertyType: input.propertyType,
           freeText: input.freeText,
         })

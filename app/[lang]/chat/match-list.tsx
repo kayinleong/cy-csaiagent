@@ -249,7 +249,13 @@ function MatchGroups({
   const recommended = rows.filter((r) => !r.alternative && r.locationMatch !== 'nearby')
   const area = rows.find((r) => r.locationArea)?.locationArea ?? ''
   const closest = rows.filter((r) => r.alternative === 'closest_bedrooms')
-  const closestCount = closest.find((r) => typeof r.bedroomCount === 'number' && r.bedroomCount > 0)?.bedroomCount
+  // quick-kayinleong-117 (F1): for a bedroom range ("2 or 3") the closest layouts can differ in
+  // count, so the numbered heading is used only when every closest row has the same count.
+  const closestCounts = new Set(closest.map((r) => r.bedroomCount))
+  const closestCount =
+    closestCounts.size === 1 && typeof closest[0]?.bedroomCount === 'number' && closest[0].bedroomCount > 0
+      ? closest[0].bedroomCount
+      : undefined
   // quick-kayinleong-113 (D5, D6): the closest-bedroom group sits right after the in-budget
   // groups and never under "Slightly above your budget"; the no-price group follows the
   // over-budget one.

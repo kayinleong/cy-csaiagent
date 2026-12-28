@@ -393,3 +393,23 @@ describe('a tap on the row opens its details (quick-kayinleong-109)', () => {
     expect(SRC).toMatch(/ROW_CONTROL_SELECTOR = 'button, a, input, select, textarea, \[role="button"\]'/)
   })
 })
+
+// ─── quick-kayinleong-117 (F2): a layout that straddles the budget floor shows its range ───
+describe('formatPriceRange', () => {
+  it('shows the whole range when the top is above the from price', async () => {
+    const { formatPriceRange } = await import('./match-table')
+    expect(formatPriceRange(1_200_000, 1_690_000)).toBe('RM 1,200,000 – 1,690,000')
+  })
+
+  it('falls back to the from price when the top is missing, equal or below it', async () => {
+    const { formatPriceRange } = await import('./match-table')
+    expect(formatPriceRange(1_200_000, undefined)).toBe('RM 1,200,000')
+    expect(formatPriceRange(1_200_000, 1_200_000)).toBe('RM 1,200,000')
+    expect(formatPriceRange(1_200_000, 900_000)).toBe('RM 1,200,000')
+  })
+
+  it('is null when the from price is not a real price', async () => {
+    const { formatPriceRange } = await import('./match-table')
+    expect(formatPriceRange(0, 1_690_000)).toBeNull()
+  })
+})

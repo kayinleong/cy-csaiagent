@@ -264,13 +264,23 @@ function buildOutputFromSearchResult(
     // no_match: phrased from the gate that emptied the result (quick-kayinleong-098).
     const gate = searchResult.reason === 'no_match' ? searchResult.gate : undefined
     const area = parsedCriteria?.locationPref
+    // quick-kayinleong-117 (F4): an area with no priced project at all, so no budget reveals one.
+    const noPricedProject =
+      searchResult.reason === 'no_match' && (gate === 'price' || gate === 'bedrooms') && searchResult.pricedInArea === 0
     return {
       matches: [],
       rows: [],
       refusal: {
         reason: 'no_match',
-        explanation: noMatchExplanation(gate, area),
-        nextSteps: noMatchNextSteps(gate),
+        explanation: noPricedProject
+          ? `D2 has no project${area ? ` in ${area}` : ' in the requested area'} with a price on record.`
+          : noMatchExplanation(gate, area),
+        nextSteps: noPricedProject
+          ? [
+              'Check with D2 sales admin for the price of the projects in that area.',
+              'Ask whether the lead would consider another area.',
+            ]
+          : noMatchNextSteps(gate),
       },
     }
   }

@@ -190,7 +190,7 @@ describe('searchProjects tool: the client gets every row', () => {
 })
 
 describe('FinderRowSchema is an allowlist', () => {
-  it('has exactly the twenty-five intended keys — no priceBand', () => {
+  it('has exactly the twenty-six intended keys — no priceBand', () => {
     const keys = Object.keys(FinderRowSchema.shape).sort()
     expect(keys).toEqual(
       [
@@ -206,6 +206,8 @@ describe('FinderRowSchema is an allowlist', () => {
         // "No price indicated" reason (all SERVER-computed).
         'bedroomCount',
         'bedroomLayoutLabel',
+        // quick-kayinleong-117 (F2): the top of a layout that straddles the budget floor.
+        'bedroomPriceMaxRM',
         'bedroomPriceRM',
         'bedroomsText',
         'noPriceReason',
@@ -650,7 +652,7 @@ describe('searchProjects tool: bedroom alternatives and no-price rows (quick-kay
     mocks.mockCollateralGet.mockResolvedValue({ empty: true, docs: [] })
   })
 
-  const M2 = { label: 'Type M2', bedrooms: 3, bedroomsText: '3+1', priceRM: 2_400_000, sizeSqft: 1_550 }
+  const M2 = { label: 'Type M2', bedrooms: 3, bedroomsText: '3+1', priceRM: 2_400_000, priceMaxRM: 3_320_000 as number | null, sizeSqft: 1_550 }
   const LAYOUT_ROW = { label: 'Type M2', sizeSqft: 1_550, bedrooms: 3, priceMinRM: 2_400_000, priceMaxRM: 3_320_000, grossMinRM: null, grossMaxRM: null, soldOut: false }
 
   const closest: ProjectMatch = {
@@ -815,5 +817,69 @@ describe('searchProjects tool: bedroom alternatives and no-price rows (quick-kay
     expect(mocks.mockSearchProjects).not.toHaveBeenCalled()
     await execute({ ...INPUT, locationPref: null, priceMax: null, freeText: 'DC Residensi', skipClarification: true }, {} as never)
     expect(mocks.mockSearchProjects).toHaveBeenCalledTimes(1)
+  })
+})
+
+// ─── quick-kayinleong-117: bedroom ranges, floor-straddling layouts, pricedInArea ───
+describe('searchProjects tool: bedroomsMax, bedroomPriceMaxRM and pricedInArea (quick-kayinleong-117)', () => {
+  beforeEach(() => {
+    mocks.mockSearchProjects.mockReset()
+    mocks.mockCollateralGet.mockReset()
+    mocks.mockCollateralGet.mockResolvedValue({ empty: true, docs: [] })
+  })
+
+  const J3 = { label: 'Type J3', bedrooms: 2, bedroomsText: '2', priceRM: 1_200_000, priceMaxRM: 1_690_000 as number | null, sizeSqft: null }
+
+  it('F1: bedroomsMax is in the input schema and reaches searchProjects (null when omitted)', async () => {
+    mocks.mockSearchProjects.mockResolvedValue({ found: false, reason: 'no_match', gate: 'bedrooms' })
+    const t = makeSearchProjectsTool('en')
+    const execute = t.execute as NonNullable<typeof t.execute>
+    const schema = t.inputSchema as unknown as { shape: Record<string, { description?: string }> }
+    expect(schema.shape.bedroomsMax.description).toContain('2 or 3')
+
+    await execute({ ...INPUT, bedrooms: 2, bedroomsMax: 3 }, {} as never)
+    expect(mocks.mockSearchProjects.mock.calls[0][0]).toMatchObject({ bedrooms: 2, bedroomsMax: 3 })
+    await execute({ ...INPUT, bedrooms: 3 }, {} as never)
+    expect(mocks.mockSearchProjects.mock.calls[1][0]).toMatchObject({ bedrooms: 3, bedroomsMax: null })
+  })
+
+  it('F1: the input is rejected unless 0 <= bedrooms <= bedroomsMax <= 10 in whole numbers', () => {
+    const t = makeSearchProjectsTool('en')
+    const schema = t.inputSchema as unknown as { safeParse: (v: unknown) => { success: boolean } }
+    const ok = (o: Record<string, unknown>) => schema.safeParse({ ...INPUT, ...o }).success
+    expect(ok({ bedrooms: 2, bedroomsMax: 3 })).toBe(true)
+    expect(ok({ bedrooms: 3, bedroomsMax: 3 })).toBe(true)
+    expect(ok({ bedrooms: 0, bedroomsMax: 10 })).toBe(true)
+    expect(ok({ bedrooms: 3 })).toBe(true)
+    expect(ok({ bedrooms: 3, bedroomsMax: null })).toBe(true)
+    expect(ok({ bedrooms: 3, bedroomsMax: 2 })).toBe(false)
+    expect(ok({ bedrooms: 2, bedroomsMax: 11 })).toBe(false)
+    expect(ok({ bedrooms: 2, bedroomsMax: 2.5 })).toBe(false)
+    expect(ok({ bedrooms: -1, bedroomsMax: 2 })).toBe(false)
+    expect(ok({ bedrooms: null, bedroomsMax: 3 })).toBe(false)
+  })
+
+  it('F2: a straddling layout puts bedroomPriceMaxRM on its row; a row without one has no such key', async () => {
+    const sink: FinderRowSink = { rows: [] }
+    const straddle: ProjectMatch = { ...makeMatch(1), bedroomLayout: J3, bedroomPriceMaxRM: 1_690_000 }
+    const plain: ProjectMatch = { ...makeMatch(2), bedroomLayout: { ...J3, priceRM: 1_800_000, priceMaxRM: null } }
+    mocks.mockSearchProjects.mockResolvedValue({ found: true, matches: [straddle, plain] })
+    const t = makeSearchProjectsTool('en', sink)
+    const execute = t.execute as NonNullable<typeof t.execute>
+    await execute({ ...INPUT, bedrooms: 2 }, {} as never)
+    expect(sink.rows[0]).toMatchObject({ bedroomPriceRM: 1_200_000, bedroomPriceMaxRM: 1_690_000 })
+    expect('bedroomPriceMaxRM' in sink.rows[1]).toBe(false)
+    expect(FinderRowSchema.parse(sink.rows[0]).bedroomPriceMaxRM).toBe(1_690_000)
+  })
+
+  it('F4: pricedInArea reaches the model on a no_match, and the description names it', async () => {
+    const refusal: SearchResult = { found: false, reason: 'no_match', gate: 'price', pricedInArea: 0 }
+    mocks.mockSearchProjects.mockResolvedValue(refusal)
+    const t = makeSearchProjectsTool('en')
+    const execute = t.execute as NonNullable<typeof t.execute>
+    const output = await execute(INPUT, {} as never)
+    const toModelOutput = t.toModelOutput as NonNullable<typeof t.toModelOutput>
+    expect(toModelOutput(output as never)).toEqual({ type: 'json', value: refusal })
+    expect(t.description).toContain('pricedInArea')
   })
 })

@@ -163,7 +163,7 @@ describe('bedroomFit (D2, D3, D4, D7)', () => {
     expect(bedroomFit(ROYAL, 3, 630_000)).toEqual({
       status: 'available',
       priceRM: 2_400_000,
-      layout: { label: 'Type M2', bedrooms: 3, bedroomsText: '3+1', priceRM: 2_400_000, sizeSqft: 1550 },
+      layout: { label: 'Type M2', bedrooms: 3, bedroomsText: '3+1', priceRM: 2_400_000, priceMaxRM: 3_320_000, sizeSqft: 1550 },
       source: 'layouts',
     })
   })
@@ -264,5 +264,119 @@ describe('bedroomFit (D2, D3, D4, D7)', () => {
       null,
     )
     expect(fit.status === 'available' && fit.layout?.label.length).toBe(60)
+  })
+})
+
+// ─── quick-kayinleong-117: bedroom sets (F1) and the budget floor (F2) ─────────
+
+describe('bedroomFit with a bedroom set and a budget (quick-kayinleong-117, F1/F2)', () => {
+  // Live-like: Royal Suites' 2-beds are J3 RM1.2M-1.69M and M1 RM1.73M-2.35M; M2 (3-bed) RM2.4M-3.32M.
+  const ROYAL_LIVE = {
+    bedrooms: 1,
+    unitTypes: [
+      u({ label: 'Type J3', bedrooms: 2, priceMinRM: 1_200_000, priceMaxRM: 1_690_000 }),
+      u({ label: 'Type M1', bedrooms: 2, priceMinRM: 1_730_000, priceMaxRM: 2_350_000, raw: 'Type M1: 2+1 Bedrooms' }),
+      u({ label: 'Type M2', bedrooms: 3, priceMinRM: 2_400_000, priceMaxRM: 3_320_000, raw: 'Type M2: 3+1 Bedrooms' }),
+    ],
+  }
+  const budget = { priceMin: 1_500_000, priceMax: 2_500_000 }
+  const priceOf = (f: ReturnType<typeof bedroomFit>) => (f.status === 'available' ? f.priceRM : undefined)
+  const labelOf = (f: ReturnType<typeof bedroomFit>) => (f.status === 'available' ? f.layout?.label : undefined)
+
+  it('F2: the cheapest layout INSIDE the budget wins over a cheaper one that only straddles the floor', () => {
+    const fit = bedroomFit(ROYAL_LIVE, 2, null, { budget })
+    expect(labelOf(fit)).toBe('Type M1')
+    expect(priceOf(fit)).toBe(1_730_000)
+  })
+
+  it('F2: with no layout inside the budget, the cheapest one that straddles the floor is chosen, with its top price', () => {
+    const only = { bedrooms: 2, unitTypes: [u({ label: 'Type J3', bedrooms: 2, priceMinRM: 1_200_000, priceMaxRM: 1_690_000 })] }
+    const fit = bedroomFit(only, 2, null, { budget })
+    expect(fit.status).toBe('available')
+    if (fit.status !== 'available') return
+    expect(fit.layout).toMatchObject({ label: 'Type J3', priceRM: 1_200_000, priceMaxRM: 1_690_000 })
+  })
+
+  it('F2: no budget floor behaves exactly as before: the cheapest priced layout', () => {
+    expect(labelOf(bedroomFit(ROYAL_LIVE, 2, null))).toBe('Type J3')
+    expect(labelOf(bedroomFit(ROYAL_LIVE, 2, null, { budget: { priceMin: null, priceMax: 2_500_000 } }))).toBe('Type J3')
+  })
+
+  it('F2: every priced layout tops out under the floor is below_budget (Bangsar Hill Park-like)', () => {
+    const bhp = { bedrooms: 2, unitTypes: [u({ label: '2BR', bedrooms: 2, priceMinRM: 841_000, priceMaxRM: 982_000 })] }
+    expect(bedroomFit(bhp, 2, null, { budget })).toEqual({ status: 'below_budget' })
+  })
+
+  it('F2: no layout fits and one starts over the budget: available at that layout (the caller places it as over)', () => {
+    const mixed = {
+      bedrooms: 2,
+      unitTypes: [
+        u({ label: 'Low', bedrooms: 2, priceMinRM: 500_000, priceMaxRM: 700_000 }),
+        u({ label: 'High', bedrooms: 2, priceMinRM: 3_000_000 }),
+      ],
+    }
+    const fit = bedroomFit(mixed, 2, null, { budget })
+    expect(labelOf(fit)).toBe('High')
+    expect(priceOf(fit)).toBe(3_000_000)
+  })
+
+  it('F2: below the floor but an unpriced layout exists: unpriced (it could fit), not below_budget', () => {
+    const unpriced = {
+      bedrooms: 2,
+      unitTypes: [
+        u({ label: 'Low', bedrooms: 2, priceMinRM: 500_000, priceMaxRM: 700_000 }),
+        u({ label: 'Villa', bedrooms: 2 }),
+      ],
+    }
+    expect(bedroomFit(unpriced, 2, null, { budget })).toEqual({ status: 'available', priceRM: null, layout: null, source: 'layouts' })
+  })
+
+  it('F2: the layout top falls back to the gross top, and is never below the from price', () => {
+    const gross = { bedrooms: 2, unitTypes: [u({ label: 'G', bedrooms: 2, priceMinRM: 1_200_000, grossMaxRM: 1_600_000 })] }
+    const fit = bedroomFit(gross, 2, null, { budget })
+    expect(fit.status === 'available' && fit.layout?.priceMaxRM).toBe(1_600_000)
+    const noTop = { bedrooms: 2, unitTypes: [u({ label: 'N', bedrooms: 2, priceMinRM: 1_800_000 })] }
+    const flat = bedroomFit(noTop, 2, null, { budget })
+    expect(flat.status === 'available' && flat.layout?.priceMaxRM).toBeNull()
+  })
+
+  it('F1: a set {2,3} counts both, and the chosen layout carries its own bedroom count', () => {
+    const fit = bedroomFit(ROYAL_LIVE, { min: 2, max: 3 }, null, { budget })
+    expect(labelOf(fit)).toBe('Type M1')
+    expect(fit.status === 'available' && fit.layout?.bedrooms).toBe(2)
+    const threeOnly = { bedrooms: 3, unitTypes: [u({ label: 'E2', bedrooms: 3, priceMinRM: 1_600_000, priceMaxRM: 1_700_000, raw: '3 Bedrooms' })] }
+    const fit3 = bedroomFit(threeOnly, { min: 2, max: 3 }, null, { budget })
+    expect(fit3.status === 'available' && fit3.layout?.bedrooms).toBe(3)
+    expect(bedroomFit(threeOnly, 2, null, { budget })).toEqual({ status: 'not_offered' })
+  })
+
+  it('F1: a set is not_offered when no layout is in it, and sold_out names every sold-out layout in it', () => {
+    expect(bedroomFit(ROYAL_LIVE, { min: 4, max: 5 }, null, { budget })).toEqual({ status: 'not_offered' })
+    const gone = {
+      bedrooms: 2,
+      unitTypes: [u({ label: 'A', bedrooms: 2, soldOut: true }), u({ label: 'B', bedrooms: 3, soldOut: true })],
+    }
+    expect(bedroomFit(gone, { min: 2, max: 3 }, null)).toEqual({ status: 'sold_out', soldOutLabels: ['A', 'B'] })
+  })
+
+  it('F1: a single-count set equals the plain number (D2 exact match, unchanged)', () => {
+    expect(bedroomFit(ROYAL_LIVE, { min: 3, max: 3 }, null)).toEqual(bedroomFit(ROYAL_LIVE, 3, null))
+  })
+
+  it('F1: the D7 raw range counts when it intersects the set', () => {
+    expect(bedroomFit(PAVILION, { min: 4, max: 6 }, 930_000)).toMatchObject({ status: 'available', source: 'range' })
+    expect(bedroomFit(PAVILION, { min: 5, max: 6 }, 930_000)).toEqual({ status: 'not_offered' })
+  })
+
+  it('F1/F2: the project-level fallback uses min <= project bedrooms <= max, and [from, top] against the floor', () => {
+    const p2 = { bedrooms: 2, unitTypes: [] }
+    expect(bedroomFit(p2, { min: 2, max: 3 }, 900_000)).toMatchObject({ status: 'available', priceRM: 900_000, source: 'project' })
+    expect(bedroomFit({ bedrooms: 4, unitTypes: [] }, { min: 2, max: 3 }, 900_000)).toEqual({ status: 'not_offered' })
+    expect(bedroomFit({ bedrooms: 1, unitTypes: [] }, { min: 2, max: 3 }, 900_000)).toEqual({ status: 'unknown' })
+    // The whole project tops out under the floor: below. One that reaches it stays available.
+    expect(bedroomFit(p2, 2, 900_000, { projectTopRM: 1_200_000, budget })).toEqual({ status: 'below_budget' })
+    expect(bedroomFit(p2, 2, 900_000, { projectTopRM: 1_800_000, budget })).toMatchObject({ status: 'available' })
+    // With no top price known the from price stands in for it.
+    expect(bedroomFit(p2, 2, 900_000, { budget })).toEqual({ status: 'below_budget' })
   })
 })

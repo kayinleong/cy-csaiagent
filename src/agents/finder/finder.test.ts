@@ -1014,3 +1014,80 @@ describe('quick-kayinleong-113: finder prompt rules', () => {
     expect(refusal?.nextSteps?.length).toBeGreaterThan(0)
   })
 })
+
+// ─── quick-kayinleong-117: plain words, bedroom ranges, no priced stock in an area ────
+describe('quick-kayinleong-117: finder prompt rules and offline wording', () => {
+  const prompt = buildFinderSystemPrompt()
+
+  it('F3: the agent is never told internal terms, only plain words', () => {
+    expect(prompt).toContain('## Plain Words (no internal terms)')
+    expect(prompt).toContain('Never name the system\'s internal terms to the agent')
+    for (const term of ['gate', 'price gate', 'noPrice', 'closest_bedrooms', 'soldOutForBedrooms', 'priceValue', 'matchedCriteria', 'bedroomLayout']) {
+      expect(prompt).toContain(term)
+    }
+    expect(prompt).toContain('No project in Penang has a price within RM500k')
+  })
+
+  it('F4: pricedInArea 0 means no priced project in that area, and a higher budget shows nothing', () => {
+    expect(prompt).toContain('pricedInArea')
+    expect(prompt).toContain('D2 has no project in <area> with a price on record')
+    expect(prompt).toContain('never suggest that a higher budget would show projects there')
+  })
+
+  it('F1: a bedroom range is searched with bedroomsMax, a single count without it', () => {
+    expect(prompt).toContain('bedroomsMax')
+    expect(prompt).toContain('"2 or 3 bedroom"')
+    expect(prompt).toContain('For one count ("3 bedroom") leave bedroomsMax out')
+  })
+
+  it('F2: a layout that starts under the budget floor is quoted as a range, never called under budget', () => {
+    expect(prompt).toContain('bedroomPriceMaxRM')
+    expect(prompt).toContain('Quote the whole range')
+  })
+
+  it('still has no backtick', () => {
+    expect(prompt).not.toContain('`')
+  })
+
+  it('the offline price refusal with pricedInArea 0 never suggests stretching the budget', async () => {
+    const result = await finderAgent.run({
+      messages: [{ role: 'user', content: 'any condo in Penang under RM500k' }],
+      userLang: 'en',
+      agentUid: 'uid-test-117',
+      parsedCriteria: {
+        segment: 'own_stay',
+        priceMin: null,
+        priceMax: 500_000,
+        monthlyIncome: null,
+        nationality: 'malaysian',
+        bumiputera: null,
+        locationPref: 'Penang',
+        bedrooms: null,
+        freeText: 'any condo in Penang under RM500k',
+      },
+      injectedSearchResult: { found: false, reason: 'no_match', gate: 'price', pricedInArea: 0 },
+    })
+    const refusal = result.output.refusal
+    expect(refusal?.explanation).toBe('D2 has no project in Penang with a price on record.')
+    expect((refusal?.nextSteps ?? []).join(' ')).not.toMatch(/stretch/i)
+
+    const priced = await finderAgent.run({
+      messages: [{ role: 'user', content: 'any condo in Penang under RM500k' }],
+      userLang: 'en',
+      agentUid: 'uid-test-117',
+      parsedCriteria: {
+        segment: 'own_stay',
+        priceMin: null,
+        priceMax: 500_000,
+        monthlyIncome: null,
+        nationality: 'malaysian',
+        bumiputera: null,
+        locationPref: 'Penang',
+        bedrooms: null,
+        freeText: 'any condo in Penang under RM500k',
+      },
+      injectedSearchResult: { found: false, reason: 'no_match', gate: 'price', pricedInArea: 2 },
+    })
+    expect(priced.output.refusal?.nextSteps?.join(' ')).toMatch(/stretch/i)
+  })
+})
