@@ -249,7 +249,7 @@ const STUB_QUERY_VECTOR: number[] = Array.from({ length: 1024 }, (_, i) => (i ==
  */
 const NEUTRAL_VECTOR: number[] = Array.from({ length: 1024 }, () => 1.0 / Math.sqrt(1024))
 
-const { mockEmbedText, mockProjectsGet, mockWhereFn } = vi.hoisted(() => {
+const { mockEmbedText, mockProjectsGet, mockWhereFn, mockNamesGet } = vi.hoisted(() => {
   const mockEmbedText = vi.fn(
     async (_text: string, _opts: { inputType: 'query' | 'document' }) =>
       STUB_QUERY_VECTOR,
@@ -271,7 +271,10 @@ const { mockEmbedText, mockProjectsGet, mockWhereFn } = vi.hoisted(() => {
     },
   )
 
-  return { mockEmbedText, mockProjectsGet, mockWhereFn, whereCalls }
+  // quick-kayinleong-113: the `select('name')` read behind findProjectIdByName.
+  const mockNamesGet = vi.fn(async () => ({ docs: [] as Array<{ id: string; get: (f: string) => unknown }> }))
+
+  return { mockEmbedText, mockProjectsGet, mockWhereFn, mockNamesGet, whereCalls }
 })
 
 vi.mock('@/src/rag/embed', () => ({
@@ -290,6 +293,7 @@ vi.mock('@/src/firebase/admin', () => ({
 vi.mock('@/src/firebase/collections', () => ({
   projectsRef: vi.fn(() => ({
     where: mockWhereFn,
+    select: vi.fn(() => ({ get: mockNamesGet })),
   })),
   PRICE_BANDS: ['under_500k', '500k_800k', '800k_1.2m', 'above_1.2m'],
   priceBandFor: vi.fn((price: number) => {
@@ -689,7 +693,10 @@ describe('quick-kayinleong-050: locationPref is a hard filter', () => {
     )
 
     const { searchProjects } = await import('@/src/inventory/search')
-    const result = await searchProjects(CHERAS_QUERY)
+    // quick-kayinleong-113 D2/D4: bedrooms is now a filter, and proj-active-b's smallest unit
+    // is 4 bedrooms (no layouts), so the shared 2-bed CHERAS_QUERY would make it `not_offered`.
+    // This test is about the location gate, so ask for the bedroom count the project offers.
+    const result = await searchProjects({ ...CHERAS_QUERY, bedrooms: 4 })
 
     expect(result.found).toBe(true)
     if (result.found) {
@@ -928,40 +935,58 @@ describe('quick-kayinleong-050: priceMax/priceMin are hard filters', () => {
     }
   })
 
-  it('D2: an UNPRICED project (priceValue 0 = unknown) is ADMITTED when a budget is stated', async () => {
-    // REVERSED by quick-kayinleong-085 / D2. This case previously asserted the opposite.
-    // 32 of 82 active projects carry priceValue 0, which means UNKNOWN — and "unknown" is
-    // not "out of range". Excluding them hid 32 of 82 projects from the driving query.
-    // The honesty half of the decision is the next test: an admitted project must not
-    // claim the budget match.
+  it('D6: an UNPRICED project (priceValue 0 = unknown) is NOT a match when a budget is stated; it is in noPrice', async () => {
+    // REWRITTEN by quick-kayinleong-113 / D6. quick-085 D2 ADMITTED an unpriced project to the
+    // matches when a budget was stated ("unknown" is not "out of range"). D6 reverses that
+    // inside the search gate only: it is still suggested, in the labelled noPrice group, but
+    // never presented as a match for the budget. `projectMatchesPrice` itself is unchanged.
     mockProjectsGet.mockResolvedValueOnce(makeProjectSnap(['proj-unpriced', 'proj-active-b']))
 
     const { searchProjects } = await import('@/src/inventory/search')
     const result = await searchProjects({ ...BASE, priceMax: 800_000 })
+
+    expect(result.found).toBe(true)
+    if (result.found) {
+      expect(result.matches.map((m) => m.projectId)).toEqual(['proj-active-b'])
+      expect(result.noPrice?.map((m) => m.projectId)).toEqual(['proj-unpriced'])
+      expect(result.noPrice![0].alternative).toEqual({ kind: 'no_price', reason: 'no_price' })
+    }
+  })
+
+  it('D6: an unpriced project claims NO budget match (noPrice) while a priced match does', async () => {
+    // REWRITTEN by quick-kayinleong-113 / D6 (was the 085 D2 "unpriced survivor" test). The
+    // invariant is stronger now: `matchedCriteria` is rendered under "Matched criteria" and
+    // handed to the model verbatim, so the unpriced project, which is no longer a match at all,
+    // must still never assert "within budget (max RM800k)".
+    mockProjectsGet.mockResolvedValueOnce(makeProjectSnap(['proj-unpriced', 'proj-active-b']))
+
+    const { searchProjects } = await import('@/src/inventory/search')
+    const result = await searchProjects({ ...BASE, priceMax: 800_000 })
+
+    expect(result.found).toBe(true)
+    if (result.found) {
+      const unpriced = result.noPrice?.find((m) => m.projectId === 'proj-unpriced')
+      const priced = result.matches.find((m) => m.projectId === 'proj-active-b')
+      expect(unpriced).toBeDefined()
+      expect(priced).toBeDefined()
+      expect(result.matches.map((m) => m.projectId)).not.toContain('proj-unpriced')
+      expect(unpriced!.matchedCriteria.priceMax).toBeNull()
+      expect(priced!.matchedCriteria.priceMax).toBe(800_000)
+    }
+  })
+
+  it('D6: with only a price FLOOR (no priceMax), an unpriced project is still admitted as a match', async () => {
+    // quick-kayinleong-113, Claude's discretion: D6 limits the noPrice group to searches with a
+    // budget ceiling. A floor-only search keeps the quick-085 admission.
+    mockProjectsGet.mockResolvedValueOnce(makeProjectSnap(['proj-unpriced', 'proj-active-b']))
+
+    const { searchProjects } = await import('@/src/inventory/search')
+    const result = await searchProjects({ ...BASE, priceMin: 500_000 })
 
     expect(result.found).toBe(true)
     if (result.found) {
       expect(result.matches.map((m) => m.projectId)).toContain('proj-unpriced')
-    }
-  })
-
-  it('D2: an unpriced survivor claims NO budget match while a priced one does', async () => {
-    // The invariant the loosening rests on. `matchedCriteria` is rendered under "Matched
-    // criteria" and handed to the model verbatim, so a blanket `priceApplied` here would
-    // make a project whose price we do not hold assert "within budget (max RM800k)".
-    mockProjectsGet.mockResolvedValueOnce(makeProjectSnap(['proj-unpriced', 'proj-active-b']))
-
-    const { searchProjects } = await import('@/src/inventory/search')
-    const result = await searchProjects({ ...BASE, priceMax: 800_000 })
-
-    expect(result.found).toBe(true)
-    if (result.found) {
-      const unpriced = result.matches.find((m) => m.projectId === 'proj-unpriced')
-      const priced = result.matches.find((m) => m.projectId === 'proj-active-b')
-      expect(unpriced).toBeDefined()
-      expect(priced).toBeDefined()
-      expect(unpriced!.matchedCriteria.priceMax).toBeNull()
-      expect(priced!.matchedCriteria.priceMax).toBe(800_000)
+      expect('noPrice' in result).toBe(false)
     }
   })
 
@@ -1049,8 +1074,9 @@ describe('quick-kayinleong-050: matchedCriteria never claims an unapplied criter
   })
 
   it('bedrooms is echoed ONLY when the project actually has that bedroom count', async () => {
-    // proj-active-c has 3 bedrooms. `bedrooms` is not a filter (0 means "unknown" on 29
-    // of 83 projects), so it may only be claimed when it genuinely matches.
+    // REWRITTEN by quick-kayinleong-113 / D2, D4. `bedrooms` is now a filter: proj-active-c has
+    // a 3-bed minimum and no layouts, so a 2-bedroom request cannot be met (gate 'bedrooms'),
+    // and a 3-bedroom request claims 3.
     const { searchProjects } = await import('@/src/inventory/search')
     const base = {
       segment: 'unknown' as const,
@@ -1064,10 +1090,8 @@ describe('quick-kayinleong-050: matchedCriteria never claims an unapplied criter
     }
 
     const mismatch = await searchProjects({ ...base, bedrooms: 2 })
-    expect(mismatch.found).toBe(true)
-    if (mismatch.found) {
-      expect(mismatch.matches[0].matchedCriteria.bedrooms).toBeNull()
-    }
+    expect(mismatch).toEqual({ found: false, reason: 'no_match', gate: 'bedrooms' })
+    expect(mockEmbedText).not.toHaveBeenCalled()
 
     vi.resetModules()
     mockProjectsGet.mockResolvedValue(makeProjectSnap(['proj-active-c']))
@@ -1381,12 +1405,18 @@ describe('quick-kayinleong-098: property-type gate and no-match gate attribution
   })
 
   it('UAT N2: an office is NOT returned to a residential search by default', async () => {
+    // REWRITTEN by quick-kayinleong-113 / D6. The unpriced home is no longer a match under a
+    // budget; it is the one noPrice entry, and the office appears nowhere.
     mockProjectsGet.mockResolvedValueOnce(bangsarSet())
     const { searchProjects } = await import('@/src/inventory/search')
     const result = await searchProjects({ ...BASE, locationPref: 'Bangsar', priceMax: 650_000 })
 
-    expect(result.found).toBe(true)
-    if (result.found) expect(result.matches.map((m) => m.projectId)).toEqual(['home'])
+    expect(result.found).toBe(false)
+    if (result.found || result.reason !== 'no_match') return
+    expect(result.gate).toBe('price')
+    expect(result.noPrice?.map((m) => m.projectId)).toEqual(['home'])
+    const everywhere = [...(result.alternatives ?? []), ...(result.noPrice ?? [])].map((m) => m.projectId)
+    expect(everywhere).not.toContain('office')
   })
 
   it('propertyType "commercial" returns only commercial, and "any" skips the gate', async () => {
@@ -2020,9 +2050,12 @@ describe('quick-kayinleong-106: Bangsar is around Damansara Heights, and a price
     const ids = result.matches.map((m) => m.projectId)
     const inArea = result.matches.filter((m) => m.locationMatch === 'in_area').map((m) => m.projectId)
     const around = result.matches.filter((m) => m.locationMatch === 'nearby').map((m) => m.projectId)
-    // In-area rows lead; the unknown-price rule (085 D2) still admits the in-area one.
-    expect(inArea.sort()).toEqual(['nopriceDH', 'royal'])
-    expect(ids.slice(0, 2).sort()).toEqual(['nopriceDH', 'royal'])
+    // REWRITTEN by quick-kayinleong-113 / D6: the in-area project with no price (085 D2 admitted
+    // it as a match) is now the noPrice group, not a match. The around group is unchanged.
+    expect(inArea).toEqual(['royal'])
+    expect(ids[0]).toBe('royal')
+    expect(result.noPrice?.map((m) => m.projectId)).toEqual(['nopriceDH'])
+    expect(result.noPrice![0].matchedCriteria.priceMax).toBeNull()
     // Around: priced (or psf-estimated) Bangsar projects only.
     expect(around.sort()).toEqual(['hillpark', 'lantern', 'one11', 'parkside'])
     const byId = new Map(result.matches.map((m) => [m.projectId, m]))
@@ -2225,6 +2258,467 @@ describe('quick-kayinleong-110: a no_match carries labelled alternatives', () =>
     const result = await searchProjects(criteria({ locationPref: 'Mont Kiara' }))
     expect(result.found).toBe(true)
     if (result.found) expect(result.matches.every((m) => m.alternative === undefined)).toBe(true)
+  })
+})
+
+describe('quick-kayinleong-113: bedrooms are a filter, and an unpriced in-area project is only a labelled suggestion', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    mockEmbedText.mockReset()
+    mockProjectsGet.mockReset()
+    mockWhereFn.mockReset()
+    mockEmbedText.mockImplementation(async () => STUB_QUERY_VECTOR)
+    mockWhereFn.mockImplementation(() => ({
+      where: mockWhereFn,
+      get: mockProjectsGet,
+      orderBy: mockWhereFn,
+    }))
+  })
+
+  const layout = (o: Record<string, unknown>) => ({ label: 'L', sizeSqft: null, bedrooms: null, priceMinRM: null, priceMaxRM: null, raw: 'r', ...o })
+  const base = FIXTURES['proj-active-a']
+
+  // Modelled on the live records (RESEARCH-data.md, 2026-12-28).
+  const WRITE_UP = 'Preamble\nQuick Facts\nTenure: Freehold'
+  const ROYAL = {
+    ...base,
+    description: WRITE_UP,
+    name: 'Pavilion Damansara Heights: Royal Suites(RC)',
+    area: 'Damansara Heights',
+    locationText: 'Damansara Heights, Centre of KL',
+    priceValue: 630_000,
+    bedrooms: 1,
+    unitTypes: [
+      layout({ label: 'Type S1', priceMinRM: 630_000, priceMaxRM: 959_000, raw: 'Type S1: 452 sqft | Suite' }),
+      layout({ label: 'Type S2', priceMinRM: 694_000, priceMaxRM: 1_170_000 }),
+      layout({ label: 'Type J1', bedrooms: 1, priceMinRM: 956_000, priceMaxRM: 1_400_000, raw: 'Type J1: 635 sqft | 1+1 Bedrooms' }),
+      layout({ label: 'Type J3', bedrooms: 2, priceMinRM: 1_200_000, priceMaxRM: 1_690_000 }),
+      layout({ label: 'Type M1', bedrooms: 2, priceMinRM: 1_730_000, priceMaxRM: 2_350_000, raw: 'Type M1: 1,119 sqft | 2+1 Bedrooms' }),
+      layout({
+        label: 'Type M2',
+        bedrooms: 3,
+        sizeSqft: 1550,
+        priceMinRM: 2_400_000,
+        priceMaxRM: 3_320_000,
+        raw: 'Type M2: 1,550 sqft | 3+1 Bedrooms | Nett: RM2.4mil - RM3.32mil',
+      }),
+      layout({ label: 'Type DK1', priceMinRM: 2_240_000 }),
+    ],
+  }
+  const DC_UNITS = [
+    layout({ label: 'Type S1', bedrooms: 1, priceMinRM: 1_200_000, priceMaxRM: 1_350_000, raw: 'Type S1: 904 sqft | 1 Bedroom' }),
+    layout({ label: 'Type A3', bedrooms: 1, priceMinRM: 1_360_000, priceMaxRM: 1_460_000, raw: 'Type A3: 1,194 sqft | 1 Bedroom + 1' }),
+    layout({ label: 'Type B1', bedrooms: 2, soldOut: true }),
+    layout({ label: 'Type C1', bedrooms: 3, soldOut: true, raw: 'Type C1: 2,077 Sqft | 3 Bedrooms + 1' }),
+    layout({ label: 'Type E1', bedrooms: 3, soldOut: true, raw: 'Type E1: size not confirmed | 3 Bedrooms + 1+1' }),
+  ]
+  const DC_E2 = layout({ label: 'Type E2', bedrooms: 3, sizeSqft: 2982, raw: 'Type E2: 2982 Sqft | 277 Sqm | 3 Bedroom + 1' })
+  const DC = {
+    ...base,
+    name: 'Damansara City Residency (DC Residensi)',
+    area: 'Damansara Height',
+    locationText: 'Pusat Bandar Damansara, Jalan Damanlela, Kuala Lumpur',
+    priceValue: 1_200_000,
+    bedrooms: 1,
+    heat: 3,
+    unitTypes: [...DC_UNITS, DC_E2],
+  }
+  const PAVILION = {
+    ...base,
+    description: WRITE_UP,
+    name: 'Pavilion Damansara Heights',
+    area: 'Damansara Heights',
+    locationText: 'Damansara Heights, Centre of KL',
+    priceValue: 930_000,
+    bedrooms: 0,
+    heat: 2,
+    unitTypes: [
+      layout({
+        label: 'Phase 1',
+        priceMinRM: 930_000,
+        priceMaxRM: 6_400_000,
+        raw: 'Phase 1: size not confirmed | 1 bedroom up to 4+1 bedroom | Nett: RM 930k-6.4mil | Gross not confirmed',
+      }),
+    ],
+  }
+  const EXSIM = {
+    ...base,
+    name: 'Exsim Project',
+    locationText:
+      'Multiple locations: KL South region including Old Klang Road, Bukit Jalil, Damansara Empire, KL City Centre; also Ipoh and Penang',
+    priceValue: 0,
+    priceBand: 'price_unknown' as const,
+    bedrooms: 0,
+    heat: 1,
+  }
+  const SERENE = {
+    ...base,
+    name: 'Serene Kwasa Damansara',
+    locationText: 'Within Kwasa Damansara, Petaling Jaya',
+    priceValue: 0,
+    priceBand: 'price_unknown' as const,
+    bedrooms: 4,
+  }
+  const MAJESTIC = {
+    ...base,
+    name: 'Majestic @ Kiara Reserve',
+    locationText: 'Mont Kiara / Damansara Heights, KL North',
+    priceValue: 1_200_000,
+    bedrooms: 3,
+    unitTypes: [
+      layout({ label: '3BR', bedrooms: 3, sizeSqft: 1292, priceMinRM: 1_200_000, raw: '🏠 1,292–1,496 sf | 3+1 rooms | From RM1.2M' }),
+      layout({ label: 'Villa B', bedrooms: 3, sizeSqft: 2800 }),
+    ],
+  }
+  const ALL = [
+    { id: 'royal', doc: ROYAL },
+    { id: 'dc', doc: DC },
+    { id: 'pavilion', doc: PAVILION },
+    { id: 'exsim', doc: EXSIM },
+    { id: 'serene', doc: SERENE },
+    { id: 'majestic', doc: MAJESTIC },
+  ]
+  const criteria = (o: Record<string, unknown> = {}) => ({
+    segment: 'unknown' as const,
+    priceMin: null,
+    priceMax: 1_000_000,
+    monthlyIncome: null,
+    nationality: 'unknown' as const,
+    bumiputera: null,
+    locationPref: 'Damansara',
+    bedrooms: 3,
+    freeText: 'suggest project with RM1m with 3 bedroom around damansara',
+    ...o,
+  })
+  const rowIds = (r: {
+    alternatives?: Array<{ projectId: string }>
+    noPrice?: Array<{ projectId: string }>
+    soldOutForBedrooms?: Array<{ projectId: string }>
+  }) => [
+    ...(r.alternatives ?? []).map((m) => m.projectId),
+    ...(r.noPrice ?? []).map((m) => m.projectId),
+    ...(r.soldOutForBedrooms ?? []).map((m) => m.projectId),
+  ]
+
+  it('THE OWNER\'S CASE: 3 bedroom, RM1m, Damansara has no match; the closest is Royal Suites M2 at RM2.4mil', async () => {
+    mockProjectsGet.mockResolvedValue(makeAdHocSnap(ALL))
+    const { searchProjects } = await import('@/src/inventory/search')
+    const result = await searchProjects(criteria())
+
+    expect(result.found).toBe(false)
+    if (result.found || result.reason !== 'no_match') return
+    expect(result.gate).toBe('bedrooms')
+
+    // C2, D5: the layout price, not the RM630k Suite; no budget claim; in the area.
+    expect(result.alternatives?.map((m) => m.projectId)).toEqual(['royal'])
+    const [royal] = result.alternatives!
+    expect(royal.alternative).toEqual({
+      kind: 'closest_bedrooms',
+      overByRM: 1_400_000,
+      overByPct: 140,
+      layout: { label: 'Type M2', bedrooms: 3, bedroomsText: '3+1', priceRM: 2_400_000, sizeSqft: 1550 },
+    })
+    expect(royal.bedroomLayout).toEqual(royal.alternative && 'layout' in royal.alternative ? royal.alternative.layout : undefined)
+    expect(royal.matchedCriteria.priceMax).toBeNull()
+    expect(royal.matchedCriteria.bedrooms).toBe(3)
+    expect(royal.locationMatch).toBe('in_area')
+    expect(royal.bedroomsText).toBe('1–3+1')
+    expect(royal.quickFacts).toBeDefined()
+
+    // C3, C5, D6: heat 2 before heat 1, never a budget claim, no priced layout, no excerpt.
+    expect(result.noPrice?.map((m) => m.projectId)).toEqual(['pavilion', 'exsim'])
+    const [pavilion, exsim] = result.noPrice!
+    expect(pavilion.alternative).toEqual({ kind: 'no_price', reason: 'no_bedroom_price', bedrooms: 3 })
+    expect(pavilion.bedroomsText).toBe('1–4+1')
+    expect(exsim.alternative).toEqual({ kind: 'no_price', reason: 'no_price' })
+    for (const m of result.noPrice!) {
+      expect(m.matchedCriteria.priceMax).toBeNull()
+      expect(m.bedroomLayout).toBeUndefined()
+      expect(m.quickFacts).toBeUndefined()
+      expect('heat' in m).toBe(false) // I6
+    }
+
+    // D2, D3, D1: Serene (4+1), DC (E2 unpriced, from RM1.2mil) and Majestic (Mont Kiara) are never rows.
+    const ids = rowIds(result)
+    for (const id of ['serene', 'dc', 'majestic']) expect(ids).not.toContain(id)
+    expect('soldOutForBedrooms' in result).toBe(false)
+    expect(new Set(ids).size).toBe(ids.length) // I5
+  })
+
+  it('the same case with "Damansara Heights" reaches the same answer', async () => {
+    mockProjectsGet.mockResolvedValue(makeAdHocSnap(ALL))
+    const { searchProjects } = await import('@/src/inventory/search')
+    const result = await searchProjects(criteria({ locationPref: 'Damansara Heights' }))
+
+    expect(result.found).toBe(false)
+    if (result.found || result.reason !== 'no_match') return
+    expect(result.gate).toBe('bedrooms')
+    expect(result.alternatives?.map((m) => m.projectId)).toEqual(['royal'])
+    expect(result.noPrice?.map((m) => m.projectId)).toEqual(['pavilion'])
+  })
+
+  it('DC Residensi is never a row: E2 is unpriced and the project starts at RM1.2mil, over the budget floor (D3)', async () => {
+    mockProjectsGet.mockResolvedValue(makeAdHocSnap([{ id: 'dc', doc: DC }]))
+    const { searchProjects } = await import('@/src/inventory/search')
+    const result = await searchProjects(criteria())
+
+    expect(result).toEqual({ found: false, reason: 'no_match', gate: 'price' })
+    expect(mockEmbedText).not.toHaveBeenCalled()
+  })
+
+  it('Majestic is Mont Kiara: never the closest 3-bed, even when it is the cheapest one over budget (D1)', async () => {
+    mockProjectsGet.mockResolvedValue(makeAdHocSnap([{ id: 'majestic', doc: MAJESTIC }, { id: 'royal', doc: ROYAL }]))
+    const { searchProjects } = await import('@/src/inventory/search')
+    const result = await searchProjects(criteria())
+
+    expect(result.found).toBe(false)
+    if (result.found || result.reason !== 'no_match') return
+    expect(result.alternatives?.map((m) => m.projectId)).toEqual(['royal'])
+
+    mockProjectsGet.mockResolvedValue(makeAdHocSnap([{ id: 'majestic', doc: MAJESTIC }]))
+    const alone = await searchProjects(criteria())
+    expect(alone).toEqual({ found: false, reason: 'no_match', gate: 'price' })
+  })
+
+  it('closest_bedrooms is cheapest layout first, capped at MAX_ALTERNATIVES, with no 30% cap', async () => {
+    const dear = (name: string, price: number) => ({
+      ...ROYAL,
+      name,
+      priceValue: 700_000,
+      unitTypes: [layout({ label: 'Type X', bedrooms: 3, priceMinRM: price, raw: '3 Bedrooms' })],
+    })
+    mockProjectsGet.mockResolvedValue(
+      makeAdHocSnap([
+        { id: 'p5', doc: dear('Heights Five', 5_000_000) },
+        { id: 'p2', doc: dear('Heights Two', 2_000_000) },
+        { id: 'p4', doc: dear('Heights Four', 4_000_000) },
+        { id: 'p3', doc: dear('Heights Three', 3_000_000) },
+      ]),
+    )
+    const { searchProjects, MAX_ALTERNATIVES } = await import('@/src/inventory/search')
+    const result = await searchProjects(criteria({ locationPref: 'Damansara Heights' }))
+
+    expect(result.found).toBe(false)
+    if (result.found || result.reason !== 'no_match') return
+    expect(result.alternatives?.map((m) => m.projectId)).toEqual(['p2', 'p3', 'p4'])
+    expect(result.alternatives).toHaveLength(MAX_ALTERNATIVES)
+    expect(result.alternatives![0].alternative).toMatchObject({ kind: 'closest_bedrooms', overByPct: 100 })
+  })
+
+  it('sold-out notes: a project whose 3-bed layouts are all sold out is a note, never a row (D3)', async () => {
+    const dcSoldOut = { ...DC, priceValue: 900_000, unitTypes: DC_UNITS }
+    mockProjectsGet.mockResolvedValue(makeAdHocSnap([{ id: 'dc', doc: dcSoldOut }]))
+    const { searchProjects } = await import('@/src/inventory/search')
+    const result = await searchProjects(criteria())
+
+    expect(result.found).toBe(false)
+    if (result.found || result.reason !== 'no_match') return
+    expect(result.gate).toBe('bedrooms')
+    expect(result.soldOutForBedrooms).toEqual([
+      { projectId: 'dc', name: 'Damansara City Residency (DC Residensi)', bedrooms: 3, layouts: ['Type C1', 'Type E1'] },
+    ])
+    expect('alternatives' in result).toBe(false)
+    expect('noPrice' in result).toBe(false)
+    expect(mockEmbedText).not.toHaveBeenCalled() // a note needs no score
+  })
+
+  it('an n-bed match under budget claims the layout price, the budget and the bedrooms', async () => {
+    const inBudget = {
+      ...base,
+      name: 'Heights Family Home',
+      area: 'Damansara Heights',
+      locationText: 'Damansara Heights, Centre of KL',
+      priceValue: 700_000,
+      bedrooms: 1,
+      unitTypes: [
+        layout({ label: 'Type A', bedrooms: 1, priceMinRM: 700_000, raw: '1 Bedroom' }),
+        layout({ label: 'Type C', bedrooms: 3, sizeSqft: 1400, priceMinRM: 950_000, raw: '3 Bedrooms' }),
+      ],
+    }
+    mockProjectsGet.mockResolvedValue(makeAdHocSnap([{ id: 'home', doc: inBudget }, { id: 'royal', doc: ROYAL }]))
+    const { searchProjects } = await import('@/src/inventory/search')
+    const result = await searchProjects(criteria({ locationPref: 'Damansara Heights' }))
+
+    expect(result.found).toBe(true)
+    if (!result.found) return
+    expect(result.matches.map((m) => m.projectId)).toEqual(['home'])
+    const [home] = result.matches
+    expect(home.bedroomLayout).toEqual({ label: 'Type C', bedrooms: 3, bedroomsText: '3', priceRM: 950_000, sizeSqft: 1400 })
+    expect(home.matchedCriteria.priceMax).toBe(1_000_000)
+    expect(home.matchedCriteria.bedrooms).toBe(3)
+    expect(home.bedroomsText).toBe('1–3')
+    // The in-area match means no closest_bedrooms is attached (I2).
+    expect('alternatives' in result).toBe(false)
+  })
+
+  it('a found result carries closest_bedrooms and noPrice when every match is only around the area (I2)', async () => {
+    const bangsar = {
+      ...base,
+      name: 'Bangsar Test Residence',
+      area: 'Bangsar',
+      locationText: 'Bangsar, Kuala Lumpur',
+      priceValue: 700_000,
+      bedrooms: 3,
+      unitTypes: [layout({ label: 'Type B', bedrooms: 3, priceMinRM: 900_000, raw: '3 Bedrooms' })],
+    }
+    mockProjectsGet.mockResolvedValue(
+      makeAdHocSnap([
+        { id: 'bangsar', doc: bangsar },
+        { id: 'royal', doc: ROYAL },
+        { id: 'pavilion', doc: PAVILION },
+      ]),
+    )
+    const { searchProjects } = await import('@/src/inventory/search')
+    const result = await searchProjects(criteria({ locationPref: 'Damansara Heights' }))
+
+    expect(result.found).toBe(true)
+    if (!result.found) return
+    expect(result.matches.map((m) => [m.projectId, m.locationMatch])).toEqual([['bangsar', 'nearby']])
+    expect(result.alternatives?.map((m) => [m.projectId, m.alternative?.kind])).toEqual([['royal', 'closest_bedrooms']])
+    expect(result.noPrice?.map((m) => m.projectId)).toEqual(['pavilion'])
+    expect(mockEmbedText).toHaveBeenCalledTimes(1) // the query vector is reused
+    expect(new Set([...result.matches.map((m) => m.projectId), ...rowIds(result)]).size).toBe(3)
+  })
+
+  it('other_area applies the bedroom rule: a RM600k Cheras 1-bed is not offered for a 3-bed request (D5)', async () => {
+    const cheras = (name: string, threeBed: number) => ({
+      ...base,
+      name,
+      locationText: 'Cheras, Kuala Lumpur',
+      priceValue: 600_000,
+      bedrooms: 1,
+      unitTypes: [
+        layout({ label: 'Type A', bedrooms: 1, priceMinRM: 600_000, raw: '1 Bedroom' }),
+        layout({ label: 'Type C', bedrooms: 3, priceMinRM: threeBed, raw: '3 Bedrooms' }),
+      ],
+    })
+    mockProjectsGet.mockResolvedValue(
+      makeAdHocSnap([
+        { id: 'royal', doc: ROYAL },
+        { id: 'cheras-dear', doc: cheras('Cheras Dear', 1_500_000) },
+        { id: 'cheras-fit', doc: cheras('Cheras Fit', 850_000) },
+      ]),
+    )
+    const { searchProjects } = await import('@/src/inventory/search')
+    const result = await searchProjects(criteria({ locationPref: 'Damansara Heights' }))
+
+    expect(result.found).toBe(false)
+    if (result.found || result.reason !== 'no_match') return
+    expect(result.gate).toBe('bedrooms')
+    const others = result.alternatives!.filter((m) => m.alternative?.kind === 'other_area')
+    expect(others.map((m) => m.projectId)).toEqual(['cheras-fit'])
+    expect(others[0].bedroomLayout?.priceRM).toBe(850_000)
+    expect(others[0].matchedCriteria.priceMax).toBe(1_000_000)
+    expect(result.alternatives!.map((m) => m.projectId)).toEqual(['royal', 'cheras-fit'])
+  })
+
+  it('without a budget, bedrooms 3: unpriced and unknown stay matches, 4-bed is out, all-sold-out is a note (D4)', async () => {
+    const at = (name: string, extra: Record<string, unknown>) => ({ ...base, name, priceValue: 700_000, locationText: 'Setapak, KL', ...extra })
+    mockProjectsGet.mockResolvedValue(
+      makeAdHocSnap([
+        { id: 'avail', doc: at('Available Unpriced', { bedrooms: 1, unitTypes: [layout({ label: 'T3', bedrooms: 3, raw: '3 Bedrooms' })] }) },
+        { id: 'unknown', doc: at('Unknown Beds', { bedrooms: 0 }) },
+        { id: 'four', doc: at('Four Beds Only', { bedrooms: 4 }) },
+        { id: 'gone', doc: at('Sold Out Threes', { bedrooms: 1, unitTypes: [layout({ label: 'T3', bedrooms: 3, soldOut: true })] }) },
+      ]),
+    )
+    const { searchProjects } = await import('@/src/inventory/search')
+    const result = await searchProjects(criteria({ priceMax: null, locationPref: null }))
+
+    expect(result.found).toBe(true)
+    if (!result.found) return
+    expect(result.matches.map((m) => m.projectId).sort()).toEqual(['avail', 'unknown'])
+    expect(result.soldOutForBedrooms?.map((m) => m.projectId)).toEqual(['gone'])
+    expect('noPrice' in result).toBe(false)
+  })
+
+  it('a non-integer or zero bedroom count is not a filter (behaviour as before)', async () => {
+    mockProjectsGet.mockResolvedValue(makeAdHocSnap([{ id: 'serene', doc: SERENE }]))
+    const { searchProjects } = await import('@/src/inventory/search')
+    const result = await searchProjects(criteria({ bedrooms: 0, priceMax: null, locationPref: null }))
+    expect(result.found).toBe(true)
+  })
+})
+
+describe('quick-kayinleong-113: findProjectIdByName resolves bracket aliases (D8)', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    mockNamesGet.mockReset()
+  })
+
+  const stored = (entries: Array<[string, string]>) =>
+    mockNamesGet.mockResolvedValue({
+      docs: entries.map(([id, name]) => ({ id, get: (f: string) => (f === 'name' ? name : undefined) })),
+    })
+  const NAMES: Array<[string, string]> = [
+    ['dc', 'Damansara City Residency (DC Residensi)'],
+    ['royal', 'Pavilion Damansara Heights: Royal Suites(RC)'],
+    ['pdh', 'Pavilion Damansara Heights'],
+  ]
+
+  it('"DC Residensi" and "Damansara City Residency" both resolve to the stored full name', async () => {
+    stored(NAMES)
+    const { findProjectIdByName } = await import('@/src/inventory/search')
+    expect(await findProjectIdByName(['DC Residensi'])).toBe('dc')
+    expect(await findProjectIdByName(['Damansara City Residency'])).toBe('dc')
+  })
+
+  it('the full stored name still resolves at tier 1', async () => {
+    stored(NAMES)
+    const { findProjectIdByName } = await import('@/src/inventory/search')
+    expect(await findProjectIdByName(['Damansara City Residency (DC Residensi)'])).toBe('dc')
+  })
+
+  it('"RC" and "Royal Suites" resolve to nothing: a short alias never identifies a project', async () => {
+    stored(NAMES)
+    const { findProjectIdByName } = await import('@/src/inventory/search')
+    expect(await findProjectIdByName(['RC'])).toBeNull()
+    expect(await findProjectIdByName(['Royal Suites'])).toBeNull()
+  })
+
+  it('tier 1 wins: "Pavilion Damansara Heights" is the project itself, not its Royal Suites twin', async () => {
+    stored(NAMES)
+    const { findProjectIdByName } = await import('@/src/inventory/search')
+    expect(await findProjectIdByName(['Pavilion Damansara Heights'])).toBe('pdh')
+  })
+
+  it('the name with its brackets removed is an alias', async () => {
+    stored(NAMES)
+    const { findProjectIdByName } = await import('@/src/inventory/search')
+    expect(await findProjectIdByName(['Pavilion Damansara Heights: Royal Suites'])).toBe('royal')
+  })
+
+  it('the input\'s own bracket alias can equal a stored full name', async () => {
+    stored([['dc', 'DC Residensi']])
+    const { findProjectIdByName } = await import('@/src/inventory/search')
+    expect(await findProjectIdByName(['Damansara City Residency (DC Residensi)'])).toBe('dc')
+  })
+
+  it('two stored names that share an alias resolve to neither (the unique-hit rule)', async () => {
+    stored([
+      ['a', 'Alpha Tower (Alpha Court)'],
+      ['b', 'Beta Tower (Alpha Court)'],
+    ])
+    const { findProjectIdByName } = await import('@/src/inventory/search')
+    expect(await findProjectIdByName(['Alpha Court'])).toBeNull()
+  })
+
+  it('two stored twins at tier 1 resolve to neither and tier 2 does not run', async () => {
+    stored([
+      ['a', 'Same Name (Alias Number One)'],
+      ['b', 'Same Name (Alias Number Two)'],
+      ['c', 'Same Name'],
+      ['d', 'Same Name'],
+    ])
+    const { findProjectIdByName } = await import('@/src/inventory/search')
+    expect(await findProjectIdByName(['Same Name'])).toBeNull()
+  })
+
+  it('an input with no usable key reads nothing', async () => {
+    stored(NAMES)
+    const { findProjectIdByName } = await import('@/src/inventory/search')
+    expect(await findProjectIdByName(['   ', '！！'])).toBeNull()
+    expect(mockNamesGet).not.toHaveBeenCalled()
   })
 })
 

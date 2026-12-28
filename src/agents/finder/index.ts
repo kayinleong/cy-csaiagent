@@ -315,6 +315,8 @@ function noMatchExplanation(gate: NoMatchGate | undefined, area: string | null |
       return `D2 has active projects${where}, but none of the requested property type.`
     case 'price':
       return `D2 has active projects${where}, but none within the stated budget.`
+    case 'bedrooms':
+      return `D2 has active projects${where} within the budget, but none with an available layout of the requested bedroom count.`
     case 'eligibility':
       return 'None of D2\'s active projects is open to this lead\'s nationality or bumiputera status.'
     default:
@@ -335,6 +337,11 @@ function noMatchNextSteps(gate: NoMatchGate | undefined): string[] {
     case 'price':
       return [
         'Ask whether the lead\'s budget can stretch.',
+        'Ask whether the lead would consider another area.',
+      ]
+    case 'bedrooms':
+      return [
+        'Ask whether the lead would consider a different bedroom count or a higher budget.',
         'Ask whether the lead would consider another area.',
       ]
     case 'eligibility':

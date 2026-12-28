@@ -321,17 +321,45 @@ export const FinderRowSchema = z.object({
   /** The location preference the search applied, for that heading. Same on every row. */
   locationArea: z.string().min(1).max(80).optional(),
   /**
-   * Set only on a row the search returned as an ALTERNATIVE to a no_match
-   * (quick-kayinleong-110). Never a match for the request:
+   * Set only on a row the search returned as an ALTERNATIVE, never as a match for the request
+   * (quick-kayinleong-110, widened by quick-kayinleong-113):
    *   - `over_budget`: in the requested area, its from price over the budget by
    *     `overBudgetRM` (`overBudgetPct` percent, rounded). Renders under "Slightly above your
    *     budget".
    *   - `other_area`: within the budget but outside the requested area. Renders under
    *     "In other areas"; its own area is its `locationText`. Never described as near.
+   *   - `closest_bedrooms` (D5): in the requested area, the cheapest available layout of the
+   *     requested bedroom count, above the budget by `overBudgetRM` / `overBudgetPct` (no 30%
+   *     cap). Its price is `bedroomPriceRM`, the layout's own price. Renders under "Closest
+   *     N-bedroom options above your budget".
+   *   - `no_price` (D6): in the requested area, but the search cannot price it for this request
+   *     (`noPriceReason`). Renders under "No price indicated" with a "Not indicated" price cell.
    */
-  alternative: z.enum(['over_budget', 'other_area']).optional(),
+  alternative: z.enum(['over_budget', 'other_area', 'closest_bedrooms', 'no_price']).optional(),
   overBudgetRM: z.number().optional(),
   overBudgetPct: z.number().optional(),
+  /**
+   * The project's bedroom range for the Beds cell, e.g. "1–3+1" (quick-kayinleong-113, D7).
+   * SERVER-computed from the layouts, never model-authored. Absent means none on record: the
+   * cell falls back to `bedrooms`, then an em dash.
+   */
+  bedroomsText: z.string().min(1).max(20).optional(),
+  /**
+   * The price of the requested-bedroom layout, in RM (quick-kayinleong-113, D4). SERVER-computed:
+   * only ever a layout's own priceMinRM / grossMinRM, never a psf x size estimate. It replaces
+   * `priceValue` (the project's cheapest unit of any size) in the Price cell.
+   */
+  bedroomPriceRM: z.number().optional(),
+  /** That layout, as "3+1, Type M2" (quick-kayinleong-113). SERVER-computed. */
+  bedroomLayoutLabel: z.string().min(1).max(80).optional(),
+  /** The bedroom count the search asked for (quick-kayinleong-113). SERVER-computed; drives headings and notes. */
+  bedroomCount: z.number().optional(),
+  /**
+   * Why a `no_price` row has no price (quick-kayinleong-113, D6). SERVER-computed: `no_price`
+   * (no price of any kind on record) or `no_bedroom_price` (the requested bedroom count has no
+   * price on record). Drives the "Not indicated" cell's note.
+   */
+  noPriceReason: z.enum(['no_price', 'no_bedroom_price']).optional(),
   /**
    * Layout availability, from the stored `unitTypes` sold-out flags (quick-kayinleong-111).
    * SERVER-computed, never model-authored:

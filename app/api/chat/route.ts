@@ -726,13 +726,18 @@ export async function POST(req: Request): Promise<Response> {
               matchSummaries,
             ),
           )
-        } else if (decoded && decoded.answer && projectSheets.length > 0) {
-          body = JSON.stringify(attachProjectSheets(decoded, projectSheets))
         } else if (decoded && decoded.refusal && finderRowSink.rows.length > 0) {
           // quick-kayinleong-110: a refusal with server-chosen alternatives keeps their rows and
           // Details data, so a reloaded thread shows the same alternative tables. The search
           // tool REPLACES the rows on a no_match, so these are never a previous search's.
+          //
+          // quick-kayinleong-113 (D9): checked BEFORE the answer branch. A turn that asks two
+          // things (a project fact and a search) carries a refusal AND an answer, and a details
+          // lookup has also filled projectSheets. The answer branch used to win and dropped the
+          // alternative and no-price rows on reload.
           body = JSON.stringify(attachSummaries(attachFinderRows(decoded, finderRowSink.rows), matchSummaries))
+        } else if (decoded && decoded.answer && projectSheets.length > 0) {
+          body = JSON.stringify(attachProjectSheets(decoded, projectSheets))
         }
       } catch {
         // Never lose a reply over formatting.

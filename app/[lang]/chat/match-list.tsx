@@ -107,6 +107,9 @@ export function MatchList({ output, onAsk, className }: MatchListProps) {
         data-state="refusal"
         className={cn('flex flex-col gap-3', className)}
       >
+        {/* quick-kayinleong-113 (D9): a refusal can carry a short answer to a second question
+            (a project fact asked alongside the search); it reads before the refusal card. */}
+        {answer && <MarkdownMessage content={answer} />}
         <RefusalCard refusal={refusal} hasAlternatives={rows.length > 0} />
         {/* quick-kayinleong-110: on a no-match the server also sends the closest alternatives
             (over budget / other area). They are never matches, so each sits under its own
@@ -245,6 +248,11 @@ function MatchGroups({
   const nearby = rows.filter((r) => !r.alternative && r.locationMatch === 'nearby')
   const recommended = rows.filter((r) => !r.alternative && r.locationMatch !== 'nearby')
   const area = rows.find((r) => r.locationArea)?.locationArea ?? ''
+  const closest = rows.filter((r) => r.alternative === 'closest_bedrooms')
+  const closestCount = closest.find((r) => typeof r.bedroomCount === 'number' && r.bedroomCount > 0)?.bedroomCount
+  // quick-kayinleong-113 (D5, D6): the closest-bedroom group sits right after the in-budget
+  // groups and never under "Slightly above your budget"; the no-price group follows the
+  // over-budget one.
   const groups = [
     {
       key: 'recommended',
@@ -257,9 +265,19 @@ function MatchGroups({
       heading: area ? t('nearbyHeading', { area }) : undefined,
     },
     {
+      key: 'closest_bedrooms',
+      rows: closest,
+      heading: closestCount ? t('closestBedroomsHeading', { n: closestCount }) : t('closestHeading'),
+    },
+    {
       key: 'over_budget',
       rows: rows.filter((r) => r.alternative === 'over_budget'),
       heading: t('overBudgetHeading'),
+    },
+    {
+      key: 'no_price',
+      rows: rows.filter((r) => r.alternative === 'no_price'),
+      heading: t('noPriceHeading'),
     },
     {
       key: 'other_area',

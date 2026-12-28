@@ -17,13 +17,26 @@
  *     An empty post-gate set → {found:false, reason:'no_match'} — the Finder refuses
  *     rather than substituting a different area.
  *
- *   PRICE GATE (quick-kayinleong-050, loosened by quick-kayinleong-085 / D2):
+ *   PRICE GATE (quick-kayinleong-050, loosened by quick-kayinleong-085 / D2, tightened by
+ *   quick-kayinleong-113 / D6):
  *     `priceMin` / `priceMax` were likewise never applied — "budget 800k" did nothing.
  *     They are now hard in-memory bounds on `priceValue`. Projects with an UNKNOWN price
- *     (`priceValue <= 0`, 32 of the 82 imported) are ADMITTED — "unknown" is not "out of
- *     range" — and `matchedCriteria.priceMax` is nulled per project so none of them
- *     claims a budget match. See `projectMatchesPrice` for the two invariants that makes
- *     safe.
+ *     (`priceValue <= 0`, 32 of the 82 imported) were ADMITTED by 085 — "unknown" is not "out
+ *     of range" — with `matchedCriteria.priceMax` nulled so none claimed a budget match.
+ *     quick-kayinleong-113 / D6 reverses the ADMISSION inside this gate only, when a budget
+ *     (`priceMax`) is stated: an IN-AREA project with no price of any kind is not a match, it
+ *     goes to the `noPrice` group ("No price indicated"), suggested but never presented as
+ *     within budget. `projectMatchesPrice` itself is unchanged (the corpus gate tests read it).
+ *     See `projectMatchesPrice` for the two invariants the old admission rested on.
+ *
+ *   BEDROOM GATE (quick-kayinleong-113 / D2, D4):
+ *     `bedrooms` was never a filter, and `ProjectDoc.bedrooms` / `priceValue` are a project
+ *     MINIMUM and a "from" price, so "3 bedroom under RM1m" listed Royal Suites (from RM630k,
+ *     a Suite) as a 3-bed. When `bedrooms` is a positive integer N, `bedroomFit` (./bedrooms)
+ *     reads the layouts: only a project with an available layout of EXACTLY N bedrooms, at or
+ *     under the budget, is a match. N-bed layouts over the budget become `closest_bedrooms`
+ *     alternatives, an N-bed price that is not on record becomes `noPrice`, and a project
+ *     whose N-bed layouts are all sold out is only a note (`soldOutForBedrooms`), never a row.
  *
  *   AFFORDABILITY (FIND-10 — T-03-06):
  *     `affordabilityCeiling(monthlyIncome)` filters the Stage-A set in-memory by priceValue.
@@ -59,13 +72,19 @@
  *     affordability), so it only reorders what already passed them — it never admits a project.
  *     It is an invisible ranking signal: no table column, no prompt wording.
  *     "Other areas" alternatives of a no_match are heat-first too; `over_budget` alternatives
- *     stay cheapest-first.
+ *     stay cheapest-first. quick-kayinleong-113: the `noPrice` group is heat-first, then by
+ *     relevance; `closest_bedrooms` alternatives are cheapest-first by their layout price.
  *
  *   GROUNDING (`matchedCriteria`):
  *     `matchedCriteria` echoes ONLY criteria that were genuinely applied to that project.
  *     It previously asserted "within budget (max RM800k)" and "location preference: Cheras"
  *     on projects where neither was ever evaluated — a false grounding claim rendered by
  *     `buildRationale` (src/agents/finder/index.ts) and badged in the chat UI.
+ *
+ *     quick-kayinleong-113: `priceMax` is claimed only when a price is on record for what was
+ *     asked (the requested-bedroom layout's own price, else the project's stated price), and
+ *     never by a `closest_bedrooms` or `noPrice` entry; `bedrooms` only when the fit is
+ *     `available`.
  *
  *   RETURNING-CLIENT (FIND-06):
  *     Optional `since?: Date` parameter in ParsedCriteria.
@@ -98,6 +117,11 @@ import type { PriceBand, ProjectDoc, UnitTypeEntry } from '@/src/firebase/collec
 import { embedText } from '@/src/rag/embed'
 import { MAX_DETAIL_LAYOUTS, quickFactsExcerpt, summaryLayouts, type SummaryLayout } from './quick-facts'
 import { buildProjectDetails, type DetailSection } from './project-details'
+import { bedroomFit, bedroomsText, type BedroomFit, type BedroomLayout } from './bedrooms'
+
+// quick-kayinleong-113: the bedroom helpers are part of this module's public surface.
+export { bedroomFit, bedroomsText, parseBedroomRange } from './bedrooms'
+export type { BedroomFit, BedroomLayout, BedroomRange } from './bedrooms'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -181,13 +205,22 @@ export interface ProjectMatch {
    */
   locationMatch?: LocationMatch
   /**
-   * Set only on an ALTERNATIVE carried by a no_match (quick-kayinleong-110), never on a match.
-   *   - `over_budget`: in the requested area, a stated from price above `priceMax` by
-   *     `overByRM` (`overByPct` percent, rounded), at most `OVER_BUDGET_TOLERANCE` over.
-   *   - `other_area`: within the budget, outside the requested area. Its area is its own
-   *     `locationText`; there is no distance data, so it is never "near".
+   * The project's bedroom range for the Beds column, "1–3+1" (quick-kayinleong-113, D7), read
+   * from the layouts by `bedroomsText`. Set on every match, alternative and noPrice entry when
+   * it can be computed; absent means none on record.
    */
-  alternative?: { kind: 'over_budget'; overByRM: number; overByPct: number } | { kind: 'other_area' }
+  bedroomsText?: string
+  /**
+   * The cheapest AVAILABLE layout of the requested bedroom count, with its own price
+   * (quick-kayinleong-113, D4). Set only when `criteria.bedrooms` was requested and that fit is
+   * `available` with a priced layout. Never a psf x size estimate: the price is the layout's
+   * own priceMinRM / grossMinRM.
+   */
+  bedroomLayout?: BedroomLayout
+  /**
+   * Set only on an ALTERNATIVE or noPrice entry, never on a match (quick-kayinleong-110/113).
+   */
+  alternative?: ProjectAlternative
   /**
    * Layout availability from the stored `unitTypes` sold-out flags (quick-kayinleong-111), for
    * the table's Availability column. `sold_out` only when the project lists layouts and every
@@ -218,13 +251,61 @@ export interface ProjectMatch {
  *   - location:      nothing active sits in the requested area, at any price
  *   - property_type: the area has stock, but none of the requested type (residential vs commercial)
  *   - price:         the area/type has stock, but none within the stated budget
+ *   - bedrooms:      (quick-kayinleong-113) projects are within the budget, but none has an
+ *                    available layout of the requested bedroom count within it (none offered,
+ *                    all sold out, or priced above the budget)
  *   - relevance:     candidates existed, but none cleared MIN_RELEVANCE
  *   - inventory:     nothing was left to filter (no active projects, or the since filter)
  */
-export type NoMatchGate = 'eligibility' | 'location' | 'property_type' | 'price' | 'relevance' | 'inventory'
+export type NoMatchGate = 'eligibility' | 'location' | 'property_type' | 'price' | 'bedrooms' | 'relevance' | 'inventory'
+
+/**
+ * What an alternative or noPrice entry is (quick-kayinleong-110, widened by 113):
+ *   - `over_budget`: in the requested area, a stated from price above `priceMax` by `overByRM`
+ *     (`overByPct` percent, rounded), at most `OVER_BUDGET_TOLERANCE` over. Searches without
+ *     `bedrooms` only.
+ *   - `other_area`: within the budget, outside the requested area. Its area is its own
+ *     `locationText`; there is no distance data, so it is never "near".
+ *   - `closest_bedrooms` (D5): in the requested area, the cheapest AVAILABLE layout of the
+ *     requested bedroom count, above the budget by `overByRM` (`overByPct`). No 30% cap.
+ *     `layout` is that layout and its own price.
+ *   - `no_price` (D6): in the requested area, but this request cannot be priced for it.
+ *     `reason` `no_price` = no price of any kind; `no_bedroom_price` = the requested bedroom
+ *     count (`bedrooms`, present iff this reason) has no price on record.
+ */
+export type ProjectAlternative =
+  | { kind: 'over_budget'; overByRM: number; overByPct: number }
+  | { kind: 'other_area' }
+  | { kind: 'closest_bedrooms'; overByRM: number; overByPct: number; layout: BedroomLayout }
+  | { kind: 'no_price'; reason: 'no_price' | 'no_bedroom_price'; bedrooms?: number }
+
+/**
+ * A project whose layouts of the requested bedroom count are ALL sold out (quick-kayinleong-113,
+ * D3/D4). A note for the model, never a row and never a suggestion: "its 3-bed layouts C1 and
+ * E1 are sold out".
+ */
+export interface SoldOutForBedrooms {
+  projectId: string
+  name: string
+  bedrooms: number
+  /** The sold-out layout labels of that bedroom count. */
+  layouts: string[]
+}
 
 export type SearchResult =
-  | { found: true; matches: ProjectMatch[] }
+  | {
+      found: true
+      matches: ProjectMatch[]
+      /**
+       * `closest_bedrooms` entries only (quick-kayinleong-113, I2): bedrooms and a budget were
+       * given and every match is only AROUND the requested area. Absent when none.
+       */
+      alternatives?: ProjectMatch[]
+      /** In-area projects this request cannot be priced for (D6). Absent when none. */
+      noPrice?: ProjectMatch[]
+      /** Projects whose requested-bedroom layouts are all sold out (D3). Absent when none. */
+      soldOutForBedrooms?: SoldOutForBedrooms[]
+    }
   // `gate` is optional only so hand-built results (tests, the offline path) stay valid;
   // searchProjects always sets it.
   | {
@@ -232,11 +313,16 @@ export type SearchResult =
       reason: 'no_match'
       gate?: NoMatchGate
       /**
-       * Server-chosen alternatives when the location or price gate emptied the result
-       * (quick-kayinleong-110): over-budget ones first, then other areas. Absent when there
-       * are none. Each carries `alternative`; none is a match for the request.
+       * Server-chosen alternatives when the location, price or bedroom gate emptied the result
+       * (quick-kayinleong-110/113): closest-bedrooms and over-budget ones first, then other
+       * areas. Absent when there are none. Each carries `alternative`; none is a match for the
+       * request.
        */
       alternatives?: ProjectMatch[]
+      /** In-area projects this request cannot be priced for (D6). Absent when none. */
+      noPrice?: ProjectMatch[]
+      /** Projects whose requested-bedroom layouts are all sold out (D3). Absent when none. */
+      soldOutForBedrooms?: SoldOutForBedrooms[]
     }
   | { found: false; reason: 'ineligible'; why: 'financing' }
 
@@ -351,6 +437,12 @@ export const OVER_BUDGET_TOLERANCE = 0.3
 
 /** The most alternatives of EACH kind a no_match carries (quick-kayinleong-110). */
 export const MAX_ALTERNATIVES = 3
+
+/** The most "No price indicated" entries a result carries (quick-kayinleong-113, D6). */
+export const MAX_NO_PRICE = 5
+
+/** The most sold-out-for-bedrooms notes a result carries (quick-kayinleong-113, D3). */
+export const MAX_SOLD_OUT_NOTES = 5
 
 /**
  * Width of a "relevance tier" for segment weighting (quick-kayinleong-050).
@@ -1165,6 +1257,10 @@ export async function searchProjects(criteria: ParsedCriteria): Promise<SearchRe
     doc: d.data() as ProjectDoc,
   }))
 
+  // quick-kayinleong-113: the requested bedroom count (when it is a positive integer) and a
+  // per-search memo of each project's bedroom fit.
+  const bed = bedroomContext(criteria)
+
   // ── RETURNING-CLIENT filter (FIND-06) ────────────────────────────────────
   // Applied in-memory before affordability and vector scoring.
   // Uses createdAt if present (Phase-3 schema adds it); falls back to vpDate.
@@ -1230,6 +1326,7 @@ export async function searchProjects(criteria: ParsedCriteria): Promise<SearchRe
         eligible: eligiblePool,
         areaPool: null,
         needles,
+        bed,
       })
     }
   }
@@ -1248,20 +1345,47 @@ export async function searchProjects(criteria: ParsedCriteria): Promise<SearchRe
     }
   }
 
+  // quick-kayinleong-113: the candidates after the location and property-type gates, which the
+  // closest-bedrooms alternatives are read from (a project priced over the budget never
+  // survives the gates below, but its N-bed layout may be the closest answer).
+  const areaPool = candidates
+
+  // quick-kayinleong-113 (D6, D3): in-area projects this request cannot be priced for, and
+  // projects whose requested-bedroom layouts are all sold out. Neither is ever a match.
+  const noPricePool: NoPriceEntry[] = []
+  const soldOutPool: SoldOutEntry[] = []
+  const inArea = (doc: ProjectDoc) => needles === null || projectLocationMatch(doc, needles) === 'in_area'
+
   // ── PRICE gate (quick-kayinleong-050) ────────────────────────────────────
   // HARD filter: priceMin/priceMax were never applied, so "budget 800k" did nothing.
   const priceApplied = criteria.priceMin !== null || criteria.priceMax !== null
   if (priceApplied) {
     const gate: NoMatchGate = candidates.length > 0 ? 'price' : 'inventory'
-    const areaPool = candidates
-    candidates = candidates.filter(
-      ({ doc }) =>
-        projectMatchesPrice(doc, criteria.priceMin, criteria.priceMax) &&
-        // quick-kayinleong-106, the user's rule: with a budget, a project that is only
-        // AROUND the requested area shows only when some price is on record for it (its own,
-        // its layouts' or psf × size). The in-area unknown-price rule (085 D2) is unchanged.
-        !(needles !== null && projectLocationMatch(doc, needles) === 'nearby' && projectPriceRange(doc) === null),
-    )
+    const kept: typeof candidates = []
+    for (const entry of candidates) {
+      const { id, doc } = entry
+      if (projectPriceRange(doc) === null) {
+        // quick-kayinleong-106, the user's rule: with a budget, a project that is only AROUND
+        // the requested area shows only when some price is on record for it (its own, its
+        // layouts' or psf × size).
+        if (!inArea(doc)) continue
+        // quick-kayinleong-113 / D6 reverses the quick-085 D2 admission HERE ONLY: with a
+        // budget (`priceMax`), an in-area project with no price of any kind is not a match.
+        // It is suggested in the labelled noPrice group instead, unless it cannot be N-bed
+        // (not offered) or its N-bed layouts are sold out (a note, D3). With only a floor
+        // (`priceMin`), unknown is still admitted, as before.
+        if (criteria.priceMax !== null) {
+          const fit = bed.fitFor(id, doc)
+          if (fit?.status === 'sold_out') soldOutPool.push({ id, doc, labels: fit.soldOutLabels })
+          else if (fit?.status !== 'not_offered') noPricePool.push({ id, doc, reason: 'no_price' })
+          continue
+        }
+        kept.push(entry)
+        continue
+      }
+      if (projectMatchesPrice(doc, criteria.priceMin, criteria.priceMax)) kept.push(entry)
+    }
+    candidates = kept
     if (candidates.length === 0) {
       // No active project in range. This is a budget miss, NOT a financing refusal —
       // 'ineligible'/'financing' is reserved for the income-derived ceiling below.
@@ -1272,6 +1396,47 @@ export async function searchProjects(criteria: ParsedCriteria): Promise<SearchRe
         eligible: eligiblePool,
         areaPool,
         needles,
+        bed,
+        noPrice: noPricePool,
+        soldOut: soldOutPool,
+      })
+    }
+  }
+
+  // ── BEDROOM gate (quick-kayinleong-113 / D2, D4) ─────────────────────────
+  // HARD filter, only when a bedroom count was requested. Every survivor already passed the
+  // price gate, so a project priced entirely above the budget (DC Residensi, from RM1.2mil)
+  // never gets here. `bedroomPlacement` is the single encoding of the D4 table.
+  if (bed.n !== null) {
+    const kept: typeof candidates = []
+    for (const entry of candidates) {
+      const { id, doc } = entry
+      const fit = bed.fitFor(id, doc)
+      switch (bedroomPlacement(fit, criteria.priceMax)) {
+        case 'match':
+          kept.push(entry)
+          break
+        case 'no_bedroom_price':
+          if (inArea(doc)) noPricePool.push({ id, doc, reason: 'no_bedroom_price' })
+          break
+        case 'sold_out':
+          if (fit?.status === 'sold_out') soldOutPool.push({ id, doc, labels: fit.soldOutLabels })
+          break
+        default:
+          // 'over' is offered as a closest_bedrooms alternative (read from areaPool);
+          // 'excluded' (no such layout, D2) is simply not a candidate.
+          break
+      }
+    }
+    candidates = kept
+    if (candidates.length === 0) {
+      return withAlternatives({ found: false, reason: 'no_match', gate: 'bedrooms' }, criteria, {
+        eligible: eligiblePool,
+        areaPool,
+        needles,
+        bed,
+        noPrice: noPricePool,
+        soldOut: soldOutPool,
       })
     }
   }
@@ -1367,6 +1532,7 @@ export async function searchProjects(criteria: ParsedCriteria): Promise<SearchRe
   // ── Map to ProjectMatch ──────────────────────────────────────────────────
   const matches: ProjectMatch[] = reranked.map(({ id, doc, score }, rank) =>
     toProjectMatch(id, doc, score, criteria, {
+      fit: bed.fitFor(id, doc),
       withExcerpt: rank < MAX_MATCHES,
       locationMatch: locationMatchById.get(id),
       // Only when the location gate ran and the project is IN the area. A `nearby`
@@ -1377,7 +1543,102 @@ export async function searchProjects(criteria: ParsedCriteria): Promise<SearchRe
     }),
   )
 
-  return { found: true, matches }
+  // quick-kayinleong-113: the extras ride along with the matches. closest_bedrooms only when a
+  // budget and a bedroom count were given and every match is merely AROUND the area (I2);
+  // noPrice and the sold-out notes from the pools the gates filled. Each key only when
+  // non-empty, and the query vector is reused (no second embed call).
+  const extras = await buildExtras(
+    criteria,
+    { eligible: eligiblePool, areaPool, needles, bed, noPrice: noPricePool, soldOut: soldOutPool },
+    {
+      kind: 'found',
+      queryVector,
+      takenIds: new Set(matches.map((m) => m.projectId)),
+      allNearby: needles !== null && matches.length > 0 && matches.every((m) => m.locationMatch === 'nearby'),
+    },
+  )
+  return {
+    found: true,
+    matches,
+    ...(extras.alternatives.length > 0 ? { alternatives: extras.alternatives } : {}),
+    ...(extras.noPrice.length > 0 ? { noPrice: extras.noPrice } : {}),
+    ...(extras.soldOut.length > 0 ? { soldOutForBedrooms: extras.soldOut } : {}),
+  }
+}
+
+// ─── Bedroom placement (quick-kayinleong-113) ───────────────────────────────
+
+/** A project in a pool, with the id searchProjects keys it by. */
+interface PoolEntry {
+  id: string
+  doc: ProjectDoc
+}
+interface NoPriceEntry extends PoolEntry {
+  reason: 'no_price' | 'no_bedroom_price'
+}
+interface SoldOutEntry extends PoolEntry {
+  labels: string[]
+}
+
+/** The requested bedroom count and a per-search memo of each project's fit. */
+interface BedroomContext {
+  /** A positive integer, or null (null, 0, or a non-integer leaves behaviour exactly as before). */
+  n: number | null
+  /** null when no bedroom count was requested. */
+  fitFor(id: string, doc: ProjectDoc): BedroomFit | null
+}
+
+function bedroomContext(criteria: ParsedCriteria): BedroomContext {
+  const n =
+    typeof criteria.bedrooms === 'number' && Number.isInteger(criteria.bedrooms) && criteria.bedrooms > 0
+      ? criteria.bedrooms
+      : null
+  const memo = new Map<string, BedroomFit>()
+  return {
+    n,
+    fitFor(id, doc) {
+      if (n === null) return null
+      const hit = memo.get(id)
+      if (hit) return hit
+      // I7: only a real stated or layout price is a project "from" price here. A psf × size
+      // estimate is never shown as a price, so it never reaches a bedroom fit.
+      const range = projectPriceRange(doc)
+      const fit = bedroomFit(doc, n, range !== null && range.source !== 'psf_estimate' ? range.from : null)
+      memo.set(id, fit)
+      return fit
+    },
+  }
+}
+
+/**
+ * Where a project goes for a requested bedroom count (quick-kayinleong-113, D4). The single
+ * encoding of the table; a null fit (no bedroom count requested) is always a 'match'.
+ *
+ *   not_offered                       -> excluded
+ *   sold_out                          -> sold_out (a note, never a row)
+ *   available, no budget              -> match
+ *   available, price <= budget        -> match
+ *   available, price > budget         -> over (a closest_bedrooms candidate)
+ *   available, price not on record    -> no_bedroom_price
+ *   unknown                           -> match with no budget, else no_bedroom_price
+ */
+function bedroomPlacement(
+  fit: BedroomFit | null,
+  priceMax: number | null,
+): 'match' | 'over' | 'no_bedroom_price' | 'sold_out' | 'excluded' {
+  if (fit === null) return 'match'
+  switch (fit.status) {
+    case 'not_offered':
+      return 'excluded'
+    case 'sold_out':
+      return 'sold_out'
+    case 'unknown':
+      return priceMax === null ? 'match' : 'no_bedroom_price'
+    case 'available':
+      if (priceMax === null) return 'match'
+      if (fit.priceRM === null) return 'no_bedroom_price'
+      return fit.priceRM <= priceMax ? 'match' : 'over'
+  }
 }
 
 /**
@@ -1389,11 +1650,14 @@ export async function searchProjects(criteria: ParsedCriteria): Promise<SearchRe
  * (src/agents/finder/index.ts), badged in the chat UI and handed to the model verbatim, so an
  * unapplied criterion here is a false grounding claim, e.g. "within budget (max RM800k);
  * location preference: Cheras" on a RM2.5M Bangsar project.
- *   - `priceMax`: only when the price gate counts for this project (`claimsBudget`) AND its
- *     own price is actually known (quick-085 / D2 invariant 1). An over-budget alternative
- *     never claims it.
+ *   - `priceMax`: only when the price gate counts for this project (`claimsBudget`) AND a price
+ *     is actually on record for what was asked (quick-085 / D2 invariant 1): the requested-
+ *     bedroom layout's own price when there is one, else the project's stated price. An
+ *     over-budget, closest or noPrice entry never claims it (quick-kayinleong-113, I3/I4).
  *   - `locationPref`: only when the project is IN the requested area (`claimsLocation`).
- *   - `bedrooms`: not a filter (0 means unknown); only when the project's count equals it.
+ *   - `bedrooms`: quick-kayinleong-113 / D2, D4: with a requested count N, only when the
+ *     project's fit is `available` (an actual N-bed layout, or a stated range or minimum that
+ *     covers N). Without one, the old rule: the project's minimum equals the request.
  */
 function toProjectMatch(
   id: string,
@@ -1405,9 +1669,17 @@ function toProjectMatch(
     locationMatch?: LocationMatch
     claimsLocation: boolean
     claimsBudget: boolean
-    alternative?: ProjectMatch['alternative']
+    alternative?: ProjectAlternative
+    /** The bedroom fit (quick-kayinleong-113); null/absent when no bedroom count was requested. */
+    fit?: BedroomFit | null
+    /** A noPrice entry never carries a priced layout (I3). */
+    omitBedroomLayout?: boolean
   },
 ): ProjectMatch {
+  const fit = opts.fit ?? null
+  const bedroomLayout = fit?.status === 'available' && fit.layout !== null && !opts.omitBedroomLayout ? fit.layout : null
+  const bedroomRange = bedroomsText(doc)
+  const pricedFor = bedroomLayout?.priceRM ?? positiveOrNull(doc.priceValue)
   return {
     projectId: id,
     name: doc.name,
@@ -1428,17 +1700,27 @@ function toProjectMatch(
     // dropdown needs them for any row); the quickFacts excerpt for the top MAX_MATCHES only
     // (the model's input). Bedrooms only ORDERS the layouts; the budget never filters them.
     ...summaryFields(doc, criteria.bedrooms, opts.withExcerpt),
+    // quick-kayinleong-113 / D7: the Beds range, and (D4) the requested-bedroom layout price.
+    ...(bedroomRange !== null ? { bedroomsText: bedroomRange } : {}),
+    ...(bedroomLayout !== null ? { bedroomLayout } : {}),
     // Present only when the location gate ran (quick-kayinleong-103).
     ...(opts.locationMatch ? { locationMatch: opts.locationMatch } : {}),
     ...(opts.alternative ? { alternative: opts.alternative } : {}),
     availability: layoutAvailability(doc.unitTypes),
     matchedCriteria: {
       segment: criteria.segment,
-      priceMax: opts.claimsBudget && positiveOrNull(doc.priceValue) !== null ? criteria.priceMax : null,
+      priceMax: opts.claimsBudget && pricedFor !== null ? criteria.priceMax : null,
       nationality: criteria.nationality,
       bumiputera: criteria.bumiputera,
       locationPref: opts.claimsLocation ? criteria.locationPref : null,
-      bedrooms: criteria.bedrooms !== null && doc.bedrooms === criteria.bedrooms ? criteria.bedrooms : null,
+      bedrooms:
+        fit !== null
+          ? fit.status === 'available'
+            ? criteria.bedrooms
+            : null
+          : criteria.bedrooms !== null && doc.bedrooms === criteria.bedrooms
+            ? criteria.bedrooms
+            : null,
     },
   }
 }
@@ -1457,50 +1739,118 @@ export function layoutAvailability(units: unknown): NonNullable<ProjectMatch['av
   }
 }
 
+/** The pools an alternative is drawn from, captured as `searchProjects`'s gates run. */
+interface AlternativePools {
+  eligible: ReadonlyArray<PoolEntry>
+  /** The candidates after the location and property-type gates; null when the location gate exited. */
+  areaPool: ReadonlyArray<PoolEntry> | null
+  needles: LocationNeedleGroup[] | null
+  bed: BedroomContext
+  /** In-area projects this request cannot be priced for (D6). */
+  noPrice?: ReadonlyArray<NoPriceEntry>
+  /** Projects whose requested-bedroom layouts are all sold out (D3). */
+  soldOut?: ReadonlyArray<SoldOutEntry>
+}
+
 /**
- * Attach labelled alternatives to a no_match emptied by the location or price gate
- * (quick-kayinleong-110). The user's request: "if the property and price we wanted isnt in
+ * Attach labelled alternatives to a no_match emptied by the location, price or bedroom gate
+ * (quick-kayinleong-110/113). The user's request: "if the property and price we wanted isnt in
  * the list ... ai can suggest other project but could be slightly higher price", and other
  * areas too.
  *
- * Two kinds, at most `MAX_ALTERNATIVES` each, over budget first:
- *   1. OVER BUDGET (price miss with a `priceMax` only). From `areaPool` (the projects that
- *      passed the location and property-type gates; every eligible project of the type when
- *      no location was given), IN the requested area only, with a STATED from price above
- *      `priceMax` by at most `OVER_BUDGET_TOLERANCE`, cheapest first. A stated price only:
- *      the row shows it and how far over it is, so an estimate (projectPriceRange's layouts
- *      or psf × size) never qualifies.
- *   2. OTHER AREAS (a location was given). Every eligible project OUTSIDE the requested area
+ * Kinds, at most `MAX_ALTERNATIVES` each, closest-bedrooms and over budget first:
+ *   1. CLOSEST BEDROOMS (quick-kayinleong-113 / D1, D5; a `bedrooms` request with a `priceMax`).
+ *      From `areaPool`, IN the requested area only, the projects whose cheapest available
+ *      N-bed layout is priced above the budget. Cheapest layout price first, no 30% cap. The
+ *      row shows the layout's own price, never the project's from price (the cheapest unit of
+ *      any size). Majestic @ Kiara Reserve, whose address reads "Mont Kiara / Damansara
+ *      Heights", is `nearby` and so never offered for a Damansara request (D1).
+ *   2. OVER BUDGET (price miss with a `priceMax`, and NO `bedrooms`). From `areaPool`, IN the
+ *      requested area only, with a STATED from price above `priceMax` by at most
+ *      `OVER_BUDGET_TOLERANCE`, cheapest first. A stated price only: the row shows it and how
+ *      far over it is, so an estimate (projectPriceRange's layouts or psf × size) never
+ *      qualifies.
+ *   3. OTHER AREAS (a location was given). Every eligible project OUTSIDE the requested area
  *      (by its own address and Area; the AREA_NEIGHBOURS "around" projects count as other
  *      areas here), of the requested property type, passing the budget gate with a STATED from
  *      price when a budget was given (an estimate-only project showed an empty price cell in
- *      the first real run, so the agent could not see why it was "in budget"), ranked by
- *      Skool heat (more 🔥 first, quick-kayinleong-112) and then by relevance to the query
- *      above `MIN_RELEVANCE`. There is no distance data, so the order is never proximity, and
+ *      the first real run, so the agent could not see why it was "in budget"), and, with a
+ *      bedroom count, the same bedroom-budget rule as a match (D5). Ranked by Skool heat (more
+ *      🔥 first, quick-kayinleong-112) and then by relevance to the query above
+ *      `MIN_RELEVANCE`. There is no distance data, so the order is never proximity, and
  *      nothing may call these "near". Over-budget alternatives ignore heat: cheapest first.
- * Both respect the income ceiling when an income was given. The result is unchanged when
- * there are none, so a refusal with nothing to offer reads exactly as before.
+ * Plus, from the pools the gates filled (D6, D3): `noPrice`, capped at `MAX_NO_PRICE`, heat then
+ * relevance; and `soldOutForBedrooms` notes, capped at `MAX_SOLD_OUT_NOTES`.
+ * All respect the income ceiling when an income was given. The result is unchanged when there
+ * is nothing to offer, so a refusal with nothing to offer reads exactly as before and makes no
+ * embedding call.
  */
 async function withAlternatives(
   result: Extract<SearchResult, { found: false; reason: 'no_match' }>,
   criteria: ParsedCriteria,
-  pools: {
-    eligible: ReadonlyArray<{ id: string; doc: ProjectDoc }>
-    areaPool: ReadonlyArray<{ id: string; doc: ProjectDoc }> | null
-    needles: LocationNeedleGroup[] | null
-  },
+  pools: AlternativePools,
 ): Promise<SearchResult> {
-  const { eligible, areaPool, needles } = pools
+  const extras = await buildExtras(criteria, pools, { kind: 'refusal', gate: result.gate })
+  if (extras.alternatives.length === 0 && extras.noPrice.length === 0 && extras.soldOut.length === 0) return result
+  return {
+    ...result,
+    ...(extras.alternatives.length > 0 ? { alternatives: extras.alternatives } : {}),
+    ...(extras.noPrice.length > 0 ? { noPrice: extras.noPrice } : {}),
+    ...(extras.soldOut.length > 0 ? { soldOutForBedrooms: extras.soldOut } : {}),
+  }
+}
+
+/**
+ * The alternatives, noPrice entries and sold-out notes for a result (quick-kayinleong-113).
+ * Shared by the no_match path (`kind: 'refusal'`) and the found path (`kind: 'found'`, which
+ * carries only closest_bedrooms, noPrice and the notes, and reuses its query vector).
+ * I5: a project appears at most once across matches, alternatives and noPrice, and a sold-out
+ * note never repeats one of them.
+ */
+async function buildExtras(
+  criteria: ParsedCriteria,
+  pools: AlternativePools,
+  mode:
+    | { kind: 'refusal'; gate: NoMatchGate | undefined }
+    | { kind: 'found'; queryVector: number[]; takenIds: ReadonlySet<string>; allNearby: boolean },
+): Promise<{ alternatives: ProjectMatch[]; noPrice: ProjectMatch[]; soldOut: SoldOutForBedrooms[] }> {
+  const { eligible, areaPool, needles, bed } = pools
   const ceiling = affordabilityCeiling(criteria.monthlyIncome)
   const affordable = (doc: ProjectDoc) => criteria.monthlyIncome === null || doc.priceValue <= ceiling
   const wantedType = criteria.propertyType ?? 'residential'
   const priceApplied = criteria.priceMin !== null || criteria.priceMax !== null
   const priceMax = criteria.priceMax
+  const refusalGate = mode.kind === 'refusal' ? mode.gate : undefined
+  const inArea = (doc: ProjectDoc) => needles === null || projectLocationMatch(doc, needles) === 'in_area'
 
+  // 1. CLOSEST BEDROOMS: the N-bed layouts over the budget, in the requested area only.
+  const wantsClosest =
+    bed.n !== null &&
+    priceMax !== null &&
+    priceMax > 0 &&
+    areaPool !== null &&
+    (mode.kind === 'refusal' || mode.allNearby)
+  const closest: Array<{ id: string; doc: ProjectDoc; layout: BedroomLayout }> = []
+  if (wantsClosest) {
+    for (const { id, doc } of areaPool) {
+      if (!inArea(doc)) continue
+      const fit = bed.fitFor(id, doc)
+      if (fit?.status !== 'available' || fit.layout === null || bedroomPlacement(fit, priceMax) !== 'over') continue
+      // The income ceiling reads the layout price (Claude's discretion, quick-kayinleong-113).
+      if (criteria.monthlyIncome !== null && fit.layout.priceRM > ceiling) continue
+      closest.push({ id, doc, layout: fit.layout })
+    }
+    // Array.prototype.sort is stable: equal layout prices keep the stored order.
+    closest.sort((a, b) => a.layout.priceRM - b.layout.priceRM)
+    closest.length = Math.min(closest.length, MAX_ALTERNATIVES)
+  }
+
+  // 2. OVER BUDGET: searches without a bedroom count only (the project from price says nothing
+  // about an N-bed unit).
   const over =
-    result.gate === 'price' && priceMax !== null && priceMax > 0 && areaPool !== null
+    mode.kind === 'refusal' && refusalGate === 'price' && bed.n === null && priceMax !== null && priceMax > 0 && areaPool !== null
       ? areaPool
-          .filter(({ doc }) => needles === null || projectLocationMatch(doc, needles) === 'in_area')
+          .filter(({ doc }) => inArea(doc))
           .filter(({ doc }) => {
             const p = positiveOrNull(doc.priceValue)
             return p !== null && p > priceMax && p <= priceMax * (1 + OVER_BUDGET_TOLERANCE) && affordable(doc)
@@ -1509,21 +1859,51 @@ async function withAlternatives(
           .slice(0, MAX_ALTERNATIVES)
       : []
 
+  // 3. OTHER AREAS.
   const otherPool =
-    needles !== null && (result.gate === 'location' || result.gate === 'price')
+    mode.kind === 'refusal' &&
+    needles !== null &&
+    (refusalGate === 'location' || refusalGate === 'price' || refusalGate === 'bedrooms')
       ? eligible.filter(
-          ({ doc }) =>
+          ({ id, doc }) =>
             !projectMatchesLocation(doc, needles) &&
             (wantedType === 'any' || propertyTypeOf(doc) === wantedType) &&
             projectMatchesPrice(doc, criteria.priceMin, criteria.priceMax) &&
             (!priceApplied || positiveOrNull(doc.priceValue) !== null) &&
+            // D5: with a bedroom count, another area's project needs the same bedroom-budget
+            // rule as a match, so a RM600k Cheras studio is not offered for a 3-bed request.
+            bedroomPlacement(bed.fitFor(id, doc), priceMax) === 'match' &&
             affordable(doc),
         )
       : []
 
-  if (over.length === 0 && otherPool.length === 0) return result
+  // 4. NO PRICE INDICATED (D6): from the pool the gates filled, once per project, never a project
+  // that is already a match or alternative.
+  const taken = new Set<string>(mode.kind === 'found' ? mode.takenIds : [])
+  const closestIds = new Set(closest.map(({ id }) => id))
+  const overIds = new Set(over.map(({ id }) => id))
+  const noPricePool: NoPriceEntry[] = []
+  for (const entry of pools.noPrice ?? []) {
+    if (taken.has(entry.id) || closestIds.has(entry.id) || overIds.has(entry.id)) continue
+    if (noPricePool.some((e) => e.id === entry.id)) continue
+    if (affordable(entry.doc)) noPricePool.push(entry)
+  }
 
-  const queryVector = await embedText(criteria.freeText, { inputType: 'query' })
+  // 5. SOLD-OUT NOTES (D3): no score needed.
+  const soldOutIds = new Set<string>()
+  const soldOut: SoldOutForBedrooms[] = []
+  for (const { id, doc, labels } of pools.soldOut ?? []) {
+    if (soldOutIds.has(id) || taken.has(id) || closestIds.has(id) || overIds.has(id) || soldOut.length >= MAX_SOLD_OUT_NOTES) continue
+    soldOutIds.add(id)
+    soldOut.push({ projectId: id, name: doc.name, bedrooms: bed.n as number, layouts: labels })
+  }
+
+  if (closest.length === 0 && over.length === 0 && otherPool.length === 0 && noPricePool.length === 0) {
+    return { alternatives: [], noPrice: [], soldOut }
+  }
+
+  const queryVector =
+    mode.kind === 'found' ? mode.queryVector : await embedText(criteria.freeText, { inputType: 'query' })
   const scoreOf = (doc: ProjectDoc) => {
     const vec = readEmbedding(doc.embedding)
     return vec.length > 0 ? dotProduct(queryVector, vec) : 0
@@ -1534,8 +1914,28 @@ async function withAlternatives(
     // quick-kayinleong-112: more Skool 🔥 first, then the relevance order.
     .sort((a, b) => heatOf(b.doc) - heatOf(a.doc) || b.score - a.score)
     .slice(0, MAX_ALTERNATIVES)
+  const noPrice = noPricePool
+    .map((entry) => ({ ...entry, score: scoreOf(entry.doc) }))
+    .filter(({ score }) => score >= MIN_RELEVANCE)
+    .sort((a, b) => heatOf(b.doc) - heatOf(a.doc) || b.score - a.score)
+    .slice(0, MAX_NO_PRICE)
 
   const alternatives: ProjectMatch[] = [
+    ...closest.map(({ id, doc, layout }) =>
+      toProjectMatch(id, doc, scoreOf(doc), criteria, {
+        withExcerpt: true,
+        fit: bed.fitFor(id, doc),
+        ...(needles !== null ? { locationMatch: 'in_area' as const } : {}),
+        claimsLocation: needles !== null,
+        claimsBudget: false,
+        alternative: {
+          kind: 'closest_bedrooms',
+          overByRM: layout.priceRM - (priceMax as number),
+          overByPct: Math.round((layout.priceRM / (priceMax as number) - 1) * 100),
+          layout,
+        },
+      }),
+    ),
     ...over.map(({ id, doc }) =>
       toProjectMatch(id, doc, scoreOf(doc), criteria, {
         withExcerpt: true,
@@ -1552,13 +1952,28 @@ async function withAlternatives(
     ...others.map(({ id, doc, score }) =>
       toProjectMatch(id, doc, score, criteria, {
         withExcerpt: true,
+        fit: bed.fitFor(id, doc),
         claimsLocation: false,
         claimsBudget: priceApplied,
         alternative: { kind: 'other_area' },
       }),
     ),
   ]
-  return alternatives.length > 0 ? { ...result, alternatives } : result
+  const noPriceRows: ProjectMatch[] = noPrice.map(({ id, doc, score, reason }) =>
+    toProjectMatch(id, doc, score, criteria, {
+      withExcerpt: false,
+      fit: bed.fitFor(id, doc),
+      omitBedroomLayout: true,
+      ...(needles !== null ? { locationMatch: 'in_area' as const } : {}),
+      claimsLocation: needles !== null,
+      claimsBudget: false,
+      alternative:
+        reason === 'no_bedroom_price' && bed.n !== null
+          ? { kind: 'no_price', reason, bedrooms: bed.n }
+          : { kind: 'no_price', reason },
+    }),
+  )
+  return { alternatives, noPrice: noPriceRows, soldOut }
 }
 
 /** `quickFacts` (top rows only) / `layouts` / `details` for one project; a field with nothing is left off. */
@@ -1798,29 +2213,67 @@ export function projectNameKey(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, '')
 }
 
+/** Bracket-alias keys shorter than this are dropped, so "(RC)" never identifies a project. */
+const MIN_ALIAS_KEY_LENGTH = 6
+
 /**
- * The projectId of the ONE project whose stored name equals one of `names` once both are
- * reduced by `projectNameKey`, or null (quick-kayinleong-102).
+ * The alias keys of a project name (quick-kayinleong-113, D8): the `projectNameKey` of the text
+ * inside each `(...)` group, and of the name with every `(...)` group removed. "Damansara City
+ * Residency (DC Residensi)" has the aliases "dcresidensi" and "damansaracityresidency".
+ * "Pavilion Damansara Heights: Royal Suites(RC)" has "paviliondamansaraheightsroyalsuites"
+ * ("rc" is too short). Never split on ":" or "@": "Pavilion Damansara Heights" must not become
+ * an alias of its Royal Suites twin.
+ */
+function nameAliasKeys(name: string): Set<string> {
+  const keys = new Set<string>()
+  for (const m of name.matchAll(/\(([^)]*)\)/g)) keys.add(projectNameKey(m[1] ?? ''))
+  keys.add(projectNameKey(name.replace(/\([^)]*\)/g, ' ')))
+  for (const k of [...keys]) if (k.length < MIN_ALIAS_KEY_LENGTH) keys.delete(k)
+  return keys
+}
+
+/**
+ * The projectId of the ONE project whose stored name matches one of `names`, or null
+ * (quick-kayinleong-102, extended by quick-kayinleong-113 / D8).
  *
  * Why: asked for "Full details for PDH: Imperial Residences RA" with no search result in
  * hand, the live model called projectDetail with an ID it built from the name
  * (`pdh-imperial-residences-ra`), got not_found, and told the agent the project did not
- * exist. This recovers that case and nothing looser: equality only, never a prefix or a
- * contains match, so a project that is not on record can never resolve to a neighbour with
- * a similar name. Two projects with the same key resolve to neither.
+ * exist. This recovers that case and nothing looser: equality and bracket aliases only, never a
+ * prefix or a contains match, so a project that is not on record can never resolve to a
+ * neighbour with a similar name.
+ *
+ *   TIER 1: the full `projectNameKey` equals one of the input's. Exactly one hit resolves; two
+ *   or more resolve to NEITHER, and tier 2 does not run.
+ *   TIER 2 (only when tier 1 has no hit): bracket aliases (`nameAliasKeys`). A stored name hits
+ *   when an input key is one of ITS aliases ("DC Residensi" and "Damansara City Residency"
+ *   both find "Damansara City Residency (DC Residensi)"), or when one of the INPUT's own aliases
+ *   equals the stored full key. Exactly one distinct hit resolves; otherwise null.
  *
  * Status is not filtered, for the same reason `getProjectDetail` does not filter it.
- * READ-ONLY: one `projects` read of the name field. Callers only reach it after a by-ID
- * miss, and an input with no usable key reads nothing.
+ * READ-ONLY: one `projects` read of the name field, shared by both tiers. Callers only reach it
+ * after a by-ID miss, and an input with no usable key reads nothing.
  */
 export async function findProjectIdByName(names: ReadonlyArray<string>): Promise<string | null> {
   const keys = new Set(names.map(projectNameKey).filter((k) => k.length > 0))
   if (keys.size === 0) return null
 
   const snap = await projectsRef().select('name').get()
-  const hits = snap.docs.filter((d) => {
+  const stored: Array<{ id: string; name: string; key: string }> = []
+  for (const d of snap.docs) {
     const name = d.get('name')
-    return typeof name === 'string' && keys.has(projectNameKey(name))
+    if (typeof name === 'string') stored.push({ id: d.id, name, key: projectNameKey(name) })
+  }
+
+  const exact = stored.filter((s) => keys.has(s.key))
+  if (exact.length > 0) return exact.length === 1 ? exact[0].id : null
+
+  const inputAliases = new Set<string>()
+  for (const name of names) for (const k of nameAliasKeys(name)) inputAliases.add(k)
+  const aliased = stored.filter((s) => {
+    if (inputAliases.has(s.key)) return true
+    for (const alias of nameAliasKeys(s.name)) if (keys.has(alias)) return true
+    return false
   })
-  return hits.length === 1 ? hits[0].id : null
+  return aliased.length === 1 ? aliased[0].id : null
 }

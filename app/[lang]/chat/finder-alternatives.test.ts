@@ -309,3 +309,204 @@ describe('i18n parity for the alternatives and summary keys', () => {
     }
   })
 })
+
+// ─── quick-kayinleong-113: closest-bedroom and no-price groups, the Beds range, D9 ───────────
+
+const CLOSEST = row('cb1', {
+  alternative: 'closest_bedrooms',
+  overBudgetRM: 1_400_000,
+  overBudgetPct: 140,
+  priceValue: 630_000,
+  bedroomPriceRM: 2_400_000,
+  bedroomLayoutLabel: '3+1, Type M2',
+  bedroomCount: 3,
+  bedroomsText: '1–4+1',
+  bedrooms: 1,
+  locationMatch: 'in_area',
+  locationArea: 'Damansara',
+})
+const NO_PRICE_BED = row('np1', {
+  alternative: 'no_price',
+  priceValue: 930_000,
+  noPriceReason: 'no_bedroom_price',
+  bedroomCount: 3,
+  locationMatch: 'in_area',
+  locationArea: 'Damansara',
+})
+const NO_PRICE_ANY = row('np2', {
+  alternative: 'no_price',
+  priceValue: 0,
+  noPriceReason: 'no_price',
+  locationMatch: 'in_area',
+  locationArea: 'Damansara',
+})
+
+function groupOf(html: string, key: string): string {
+  const start = html.indexOf(`data-slot="match-group-${key}"`)
+  if (start === -1) return ''
+  const next = html.indexOf('data-slot="match-group-', start + 10)
+  return html.slice(start, next === -1 ? undefined : next)
+}
+
+describe('MatchGroups — closest bedrooms and no price (quick-kayinleong-113)', () => {
+  const rows = [
+    row('rec1', { locationMatch: 'in_area', locationArea: 'Damansara' }),
+    row('near1', { locationMatch: 'nearby', locationArea: 'Damansara' }),
+    CLOSEST,
+    ALT_ROWS[0],
+    NO_PRICE_BED,
+    NO_PRICE_ANY,
+    ALT_ROWS[1],
+  ]
+  const html = render({ matches: [{ projectId: 'm1' } as never], rows })
+
+  it('orders the groups recommended < nearby < closest_bedrooms < over_budget < no_price < other_area', () => {
+    const idx = (k: string) => html.indexOf(`data-slot="match-group-${k}"`)
+    const order = ['recommended', 'nearby', 'closest_bedrooms', 'over_budget', 'no_price', 'other_area']
+    for (const k of order) expect(idx(k), k).toBeGreaterThan(-1)
+    for (let i = 1; i < order.length; i++) expect(idx(order[i - 1]), order[i]).toBeLessThan(idx(order[i]))
+  })
+
+  it('the closest row sits under its own heading, never "Slightly above your budget"', () => {
+    const closest = groupOf(html, 'closest_bedrooms')
+    expect(closest).toContain('Closest 3-bedroom options above your budget')
+    expect(closest).toContain('data-project-id="cb1"')
+    expect(closest).not.toContain('Slightly above your budget')
+    expect(groupOf(html, 'over_budget')).not.toContain('cb1')
+    expect(groupOf(html, 'recommended')).not.toContain('cb1')
+    expect(groupOf(html, 'nearby')).not.toContain('cb1')
+  })
+
+  it('the closest row shows the layout price, the +N% badge and the layout note, never the project price', () => {
+    const closest = groupOf(html, 'closest_bedrooms')
+    expect(closest).toContain('RM 2,400,000')
+    expect(closest).toContain('+140%')
+    expect(closest).toContain('3+1, Type M2')
+    expect(closest).toContain('data-slot="bedroom-layout-note"')
+    expect(html).not.toContain('RM 630,000')
+  })
+
+  it('falls back to the generic closest heading when bedroomCount is missing', () => {
+    const generic = render({
+      refusal: REFUSAL,
+      rows: [{ ...CLOSEST, bedroomCount: undefined }],
+    })
+    expect(generic).toContain('Closest options above your budget')
+    expect(generic).not.toContain('Closest 3-bedroom')
+  })
+
+  it('the no_price group has its heading and a "Not indicated" price cell, never a price', () => {
+    const np = groupOf(html, 'no_price')
+    expect(np).toContain('No price indicated — check with D2 sales admin')
+    expect(np).toContain('data-project-id="np1"')
+    expect(np).toContain('data-project-id="np2"')
+    expect(np.match(/data-slot="no-price-cell"/g)?.length).toBe(2)
+    expect(np).toContain('Not indicated')
+    expect(np).toContain('3-bed price not indicated')
+    expect(np).toMatch(/>No price indicated</)
+    expect(np).not.toContain('over-budget-badge')
+    expect(html).not.toContain('RM 930,000')
+  })
+
+  it('a no_price row never formats a price even when it also carries bedroomPriceRM and a badge pct', () => {
+    const out = render({
+      refusal: REFUSAL,
+      rows: [{ ...NO_PRICE_BED, bedroomPriceRM: 1_234_000, overBudgetPct: 50, overBudgetRM: 1 }],
+    })
+    expect(out).not.toContain('RM 1,234,000')
+    expect(out).not.toContain('RM 930,000')
+    expect(out).not.toContain('over-budget-badge')
+  })
+
+  it('the +N% badge shows for over_budget and closest_bedrooms only', () => {
+    expect(html.match(/data-slot="over-budget-badge"/g)?.length).toBe(2)
+    expect(groupOf(html, 'recommended')).not.toContain('over-budget-badge')
+    expect(groupOf(html, 'no_price')).not.toContain('over-budget-badge')
+  })
+
+  it('a match with bedroomPriceRM shows that price instead of priceValue (D4)', () => {
+    const out = render({
+      matches: [{ projectId: 'm1' } as never],
+      rows: [row('m1', { priceValue: 500_000, bedroomPriceRM: 780_000, bedroomLayoutLabel: '3, Type B', bedroomCount: 3 })],
+    })
+    expect(out).toContain('RM 780,000')
+    expect(out).not.toContain('RM 500,000')
+    expect(out).toContain('3, Type B')
+  })
+
+  it('an alternatives-only table of no_price rows counts them as alternatives', () => {
+    const out = render({ refusal: REFUSAL, rows: [NO_PRICE_BED, NO_PRICE_ANY] })
+    expect(out).not.toMatch(/matching projects/i)
+  })
+})
+
+describe('MatchTable — Beds cell (quick-kayinleong-113, D7)', () => {
+  const beds = (r: FinderRow) => render({ matches: [{ projectId: r.projectId } as never], rows: [r] })
+
+  it('shows the bedroomsText range when present', () => {
+    expect(beds(row('b1', { bedrooms: 1, bedroomsText: '1–4+1' }))).toContain('1–4+1')
+  })
+
+  it('falls back to the number, and to an em dash for 0', () => {
+    const html = beds(row('b2', { bedrooms: 3 }))
+    expect(html).toMatch(/<td[^>]*>3<\/td>/)
+    const zero = beds(row('b3', { bedrooms: 0 }))
+    expect(zero).toMatch(/<td[^>]*>—<\/td>/)
+    expect(zero).not.toMatch(/<td[^>]*>0<\/td>/)
+  })
+})
+
+describe('MatchList — a refusal that carries an answer (quick-kayinleong-113, D9)', () => {
+  it('renders the answer before the refusal card', () => {
+    const html = render({ refusal: REFUSAL, rows: [CLOSEST], answer: 'Its C1 and E1 layouts are sold out.' })
+    const a = html.indexOf('Its C1 and E1 layouts are sold out.')
+    const b = html.indexOf('data-slot="refusal-card"')
+    expect(a).toBeGreaterThan(-1)
+    expect(b).toBeGreaterThan(-1)
+    expect(a).toBeLessThan(b)
+    expect(html).toContain('data-state="refusal"')
+    expect(html).toContain('data-slot="match-group-closest_bedrooms"')
+  })
+
+  it('renders no stray answer block when there is no answer', () => {
+    const html = render({ refusal: REFUSAL, rows: [CLOSEST] })
+    expect(html.indexOf('data-slot="refusal-card"')).toBeLessThan(html.indexOf('data-slot="match-group-closest_bedrooms"'))
+  })
+})
+
+describe('i18n parity for the closest-bedroom and no-price keys (quick-kayinleong-113)', () => {
+  const NEW_KEYS = [
+    'chat.matchTable.closestBedroomsHeading',
+    'chat.matchTable.closestHeading',
+    'chat.matchTable.noPriceHeading',
+    'chat.matchTable.priceNotIndicated',
+    'chat.matchTable.noPriceReason',
+    'chat.matchTable.noBedroomPriceReason',
+  ]
+  const get = (c: unknown, p: string) =>
+    p.split('.').reduce<unknown>((a, k) => (a as Record<string, unknown> | undefined)?.[k], c)
+
+  for (const [lang, cat] of Object.entries({ en, ms, zh })) {
+    it(`${lang} has the six new keys, with {n} where interpolated`, () => {
+      for (const k of NEW_KEYS) {
+        const v = get(cat, k)
+        expect(typeof v, `${lang}:${k}`).toBe('string')
+        expect((v as string).length).toBeGreaterThan(0)
+      }
+      expect(get(cat, 'chat.matchTable.closestBedroomsHeading'), lang).toContain('{n}')
+      expect(get(cat, 'chat.matchTable.noBedroomPriceReason'), lang).toContain('{n}')
+    })
+  }
+
+  it('renders the new groups in ms and zh without missing-message markers', () => {
+    for (const [lang, cat] of [['ms', ms], ['zh', zh]] as const) {
+      const html = render(
+        { refusal: REFUSAL, rows: [CLOSEST, NO_PRICE_BED, NO_PRICE_ANY], answer: 'x' },
+        cat,
+        lang,
+      )
+      expect(html, lang).not.toContain('chat.')
+      expect(html, lang).toContain('data-slot="no-price-cell"')
+    }
+  })
+})

@@ -333,7 +333,7 @@ describe('Test 3: refusal-no_match — searchProjects no_match → grounded refu
   })
 
   it('quick-098: every offline refusal carries next steps, whatever the gate', async () => {
-    for (const gate of ['location', 'property_type', 'price', 'eligibility', 'relevance', 'inventory', undefined] as const) {
+    for (const gate of ['location', 'property_type', 'price', 'bedrooms', 'eligibility', 'relevance', 'inventory', undefined] as const) {
       const result = await finderAgent.run({
         messages: [{ role: 'user', content: 'Find a property' }],
         userLang: 'en',
@@ -938,5 +938,79 @@ describe('Summary section of the prompt (quick-kayinleong-106)', () => {
   it('the schema keeps both fields optional', () => {
     const parsed = FinderOutputSchema.parse({ matches: [{ projectId: 'p', rationale: 'r' }] })
     expect(parsed.matches[0].bestFor).toBeUndefined()
+  })
+})
+
+// ─── quick-kayinleong-113: bedrooms are a filter; honest "not in inventory" ────
+describe('quick-kayinleong-113: finder prompt rules', () => {
+  const prompt = buildFinderSystemPrompt()
+
+  it('D9: a project missing from a filtered search was filtered out, never "not in inventory"', () => {
+    expect(prompt).toContain('A project missing from a filtered search was filtered out')
+    expect(prompt).toContain('not on record')
+    expect(prompt).toContain('read its unitTypes')
+  })
+
+  it('D4: the bedrooms gate and the closest_bedrooms alternative', () => {
+    expect(prompt).toContain('gate "bedrooms"')
+    expect(prompt).toContain('"closest_bedrooms"')
+    expect(prompt).toContain('alternative.layout.priceRM')
+    expect(prompt).toContain('Closest N-bedroom options above your budget')
+  })
+
+  it('D6: noPrice projects are never matches and never carry a price', () => {
+    expect(prompt).toContain('noPrice')
+    expect(prompt).toContain('no price indicated')
+    expect(prompt).toContain('never quote any price for them')
+    expect(prompt).toContain('no price is indicated (check with D2 sales admin)')
+    expect(prompt).not.toContain('not yet released')
+  })
+
+  it('D3: soldOutForBedrooms notes, and an unflagged layout is not sold out', () => {
+    expect(prompt).toContain('soldOutForBedrooms')
+    expect(prompt).toContain('A layout without "soldOut": true is not sold out, even when it has no price')
+  })
+
+  it('D4: a match may carry bedroomLayout, and bedrooms is no longer "not a filter"', () => {
+    expect(prompt).toContain('bedroomLayout')
+    expect(prompt).not.toContain('bedrooms are not a filter')
+  })
+
+  it('D8: skipClarification is named for the project-name lookup', () => {
+    const occurrences = prompt.split('skipClarification: true').length - 1
+    expect(occurrences).toBeGreaterThanOrEqual(2)
+    expect(prompt).toContain('a project name you are looking up after projectDetail returned not_found')
+  })
+
+  it('D9: two questions in one message get both an answer and a search result', () => {
+    expect(prompt).toContain('When the agent asks two things in one message')
+    expect(prompt).toContain('Never populate two')
+  })
+
+  it('still has no backtick', () => {
+    expect(prompt).not.toContain('`')
+  })
+
+  it('the offline refusal explains a bedrooms gate without naming a project', async () => {
+    const result = await finderAgent.run({
+      messages: [{ role: 'user', content: 'RM1m 3 bedroom around Damansara' }],
+      userLang: 'en',
+      agentUid: 'uid-test-113',
+      parsedCriteria: {
+        segment: 'own_stay',
+        priceMin: null,
+        priceMax: 1_000_000,
+        monthlyIncome: null,
+        nationality: 'malaysian',
+        bumiputera: null,
+        locationPref: 'Damansara',
+        bedrooms: 3,
+        freeText: 'RM1m 3 bedroom around Damansara',
+      },
+      injectedSearchResult: { found: false, reason: 'no_match', gate: 'bedrooms' },
+    })
+    const refusal = result.output.refusal
+    expect(refusal?.explanation).toContain('none with an available layout of the requested bedroom count')
+    expect(refusal?.nextSteps?.length).toBeGreaterThan(0)
   })
 })
