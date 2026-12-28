@@ -3,7 +3,7 @@
 - session: claude-code
 - branch: quick-kayinleong-116, from quick-kayinleong-115 at 4620306. Stacked on 114/115; none are merged yet.
 - started: 2026-12-28
-- status: in-progress
+- status: done
 - summary: The owner's requests of 2026-12-28 (screenshot of /en/inventory):
   - Admin pages
     - Remove the WhatsApp import page.
@@ -142,6 +142,20 @@ Applied with `cleanup-data.ts --apply --expect-plan ce60fb57…`. The dry run wa
 - **KB pages after the job deletion:** with no job, `readIngestedContent` returns `jobStatus: null`, and the KB doc page shows its normal view. The two published docs that showed a stale "processing" no longer do.
 - **Rate limits:** the budget doc is created again on first use (quick-008).
 
-**Not verified yet**
-- A browser check of the inventory panel, the filters and the chat. The owner's session expired; this needs their sign-in.
+**Browser check (2026-12-28, local dev server on this branch, owner signed in as admin)**
+- **`/en/inventory`:**
+  - There is no CSV import. The headers Name, Status, Price and Beds sort (`aria-sort`).
+  - The filters for status, tenure, bedrooms and price band work: "3 bedrooms" sorted by price gives "13 of 93 projects", cheapest first, with Clear filters.
+  - Collateral opens a 640px right-side panel showing "Collateral on file (69)", grouped by Drive, drone footage, project info, showroom video and WhatsApp media ("Show all 64"), followed by the project's KB documents.
+  - At 375px: no page overflow, the table fits (343/343), and the panel is full width with no overflow.
+- **`/en/chat`:**
+  - The chat loads after the conversation wipe with no error toast; the remembered thread was deleted.
+  - There are 5 hero cards, including "Paste a WhatsApp message to draft a reply". Tapping it fills the input and focuses it, without sending.
+  - The placeholder and subtitle name both abilities. There is no lead picker.
+- **Removed pages:** `/en/whatsapp-import`, `/en/cohorts`, `/en/leads` and `/en/erasure` return 404.
+- **Not done:** no chat message was sent. That would make a production model call and create a new conversation right after the wipe; routing is covered by unit tests.
+
+**Left as suggestions**
+- In the collateral panel, Google Drive links all read "drive.google.com". A clearer label ("Google Drive folder") would tell them apart.
+- On narrow screens the stacked Edit / Collateral / Hide buttons make rows tall. Clicking the project name already opens the panel.
 - The deployed app still runs older code until the next deploy.
