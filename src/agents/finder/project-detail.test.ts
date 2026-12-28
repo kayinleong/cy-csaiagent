@@ -971,3 +971,78 @@ describe('a sold-out layout reaches the model and is governed by an explicit rul
     expect(FINDER_SYSTEM_PROMPT).toContain('never quote a price for it')
   })
 })
+
+// ─── 7. A bracket alias resolves, and the miss message is honest (quick-kayinleong-113) ──
+//
+// Owner's session: "does DC Residensi have 3-bedroom?" answered "not in D2's active inventory"
+// although the project is on record as "Damansara City Residency (DC Residensi)". projectDetail
+// missed it (exact-name lookup), and the old not_found message told the model to call the project
+// absent. Now the bracket alias resolves, and the message sends the model to a name search first.
+
+describe('quick-kayinleong-113: projectDetail resolves a bracket alias (D8) and shows D3 data', () => {
+  const DC_ID = 'dc'
+  const DC_NAME = 'Damansara City Residency (DC Residensi)'
+  const E2 = {
+    label: 'Type E2',
+    sizeSqft: 2_982,
+    bedrooms: 3,
+    priceMinRM: null,
+    priceMaxRM: null,
+    raw: 'Type E2: 2982 Sqft | 277 Sqm | 3 Bedroom + 1',
+  }
+  const C1 = { label: 'Type C1', sizeSqft: 2_072, bedrooms: 3, priceMinRM: null, priceMaxRM: null, raw: 'Type C1: Sold out', soldOut: true }
+  const E1 = { label: 'Type E1', sizeSqft: 2_072, bedrooms: 3, priceMinRM: null, priceMaxRM: null, raw: 'Type E1: Sold out', soldOut: true }
+
+  beforeEach(() => {
+    const doc: ProjectDoc = { ...makeProject(1), name: DC_NAME, unitTypes: [C1, E1, E2] }
+    mocks.mockDocGet.mockImplementation(async (id: string) =>
+      id === DC_ID
+        ? { exists: true, data: () => doc }
+        : { exists: id in PROJECTS, data: () => PROJECTS[id] },
+    )
+    mocks.mockProjectsGet.mockResolvedValue({ empty: false, docs: [{ id: DC_ID, get: () => DC_NAME }] })
+  })
+
+  async function runDetail(input: { projectId?: string | null; projectName?: string | null }) {
+    const { makeProjectDetailTool } = await import('./tools')
+    const t = makeProjectDetailTool('en')
+    const execute = t.execute as NonNullable<typeof t.execute>
+    return (await execute({ question: null, ...input }, {} as never)) as unknown as {
+      found: boolean
+      message?: string
+      resolvedByName?: string
+      project: { projectId: string; unitTypes: Array<{ label: string; soldOut?: boolean }> }
+    }
+  }
+
+  it.each(['DC Residensi', 'Damansara City Residency'])('projectName "%s" finds the project', async (projectName) => {
+    const out = await runDetail({ projectName })
+    expect(out.found).toBe(true)
+    expect(out.project.projectId).toBe(DC_ID)
+    expect(out.resolvedByName).toBeTruthy()
+    // D3: E2 reaches the model with no soldOut key, so "all 3-bed sold out" is never concluded.
+    const e2 = out.project.unitTypes.find((e) => e.label === 'Type E2')
+    expect(e2).toBeDefined()
+    expect(e2).not.toHaveProperty('soldOut')
+    expect(out.project.unitTypes.filter((e) => e.soldOut === true).map((e) => e.label)).toEqual(['Type C1', 'Type E1'])
+  })
+
+  it('a miss sends the model to a name search with skipClarification, and no longer says "absent from D2 records"', async () => {
+    mocks.mockProjectsGet.mockResolvedValue({ empty: false, docs: [] })
+    const out = await runDetail({ projectName: 'Nonexistent Towers' })
+    expect(out.found).toBe(false)
+    const m = out.message ?? ''
+    expect(m).toContain('call searchProjects with the project name')
+    expect(m).toContain('Do not substitute a different project')
+    expect(m).toContain('skipClarification: true')
+    expect(m).toContain('not on record')
+    expect(m).not.toContain('inventory record')
+    expect(m).not.toContain('D2 inventory')
+  })
+
+  it('the prompt keeps the name-search rule and now says skipClarification: true', async () => {
+    const { FINDER_SYSTEM_PROMPT } = await import('./prompt')
+    expect(FINDER_SYSTEM_PROMPT).toContain('Call searchProjects with the project name as freeText before answering')
+    expect(FINDER_SYSTEM_PROMPT).toContain('with skipClarification: true')
+  })
+})

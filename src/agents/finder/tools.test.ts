@@ -641,3 +641,179 @@ describe('searchProjects tool: vague requests', () => {
     expect(statedCriteria({ locationPref: '  ', priceMin: null, priceMax: null, bedrooms: 3, segment: 'unknown', propertyType: 'commercial' })).toEqual(['bedrooms', 'property type'])
   })
 })
+
+// ─── quick-kayinleong-113: bedrooms are a filter; closest and no-price rows ────
+describe('searchProjects tool: bedroom alternatives and no-price rows (quick-kayinleong-113)', () => {
+  beforeEach(() => {
+    mocks.mockSearchProjects.mockReset()
+    mocks.mockCollateralGet.mockReset()
+    mocks.mockCollateralGet.mockResolvedValue({ empty: true, docs: [] })
+  })
+
+  const M2 = { label: 'Type M2', bedrooms: 3, bedroomsText: '3+1', priceRM: 2_400_000, sizeSqft: 1_550 }
+  const LAYOUT_ROW = { label: 'Type M2', sizeSqft: 1_550, bedrooms: 3, priceMinRM: 2_400_000, priceMaxRM: 3_320_000, grossMinRM: null, grossMaxRM: null, soldOut: false }
+
+  const closest: ProjectMatch = {
+    ...makeMatch(1),
+    name: 'Royal Suites',
+    priceValue: 630_000,
+    locationMatch: 'in_area',
+    bedroomsText: '1–3+1',
+    bedroomLayout: M2,
+    alternative: { kind: 'closest_bedrooms', overByRM: 1_400_000, overByPct: 140, layout: M2 },
+    layouts: [LAYOUT_ROW],
+    matchedCriteria: { ...makeMatch(1).matchedCriteria, priceMax: null, bedrooms: 3 },
+  }
+  const pavilion: ProjectMatch = {
+    ...makeMatch(2),
+    name: 'Pavilion Damansara Heights',
+    priceValue: 930_000,
+    bedroomsText: '1–4+1',
+    alternative: { kind: 'no_price', reason: 'no_bedroom_price', bedrooms: 3 },
+    layouts: [{ ...LAYOUT_ROW, label: 'Phase 1', bedrooms: null }],
+    matchedCriteria: { ...makeMatch(2).matchedCriteria, priceMax: null },
+  }
+  const exsim: ProjectMatch = {
+    ...makeMatch(3),
+    name: 'Exsim Project',
+    priceValue: 0,
+    alternative: { kind: 'no_price', reason: 'no_price' },
+    matchedCriteria: { ...makeMatch(3).matchedCriteria, priceMax: null },
+  }
+  const sold = [{ projectId: 'dc', name: 'DC Residensi', bedrooms: 3, layouts: ['Type C1', 'Type E1'] }]
+
+  const OWNERS_CASE: SearchResult = {
+    found: false,
+    reason: 'no_match',
+    gate: 'bedrooms',
+    alternatives: [closest],
+    noPrice: [pavilion, exsim],
+    soldOutForBedrooms: sold,
+  }
+
+  it('a bedrooms no_match gives sink rows [closest, ...noPrice], each a valid row', async () => {
+    const sink: FinderRowSink = { rows: [] }
+    await runTool(OWNERS_CASE, sink)
+    expect(sink.rows.map((r) => [r.projectId, r.alternative])).toEqual([
+      ['proj-1', 'closest_bedrooms'],
+      ['proj-2', 'no_price'],
+      ['proj-3', 'no_price'],
+    ])
+    const [c, p, e] = sink.rows
+    expect(c).toMatchObject({
+      bedroomPriceRM: 2_400_000,
+      overBudgetRM: 1_400_000,
+      overBudgetPct: 140,
+      bedroomLayoutLabel: '3+1, Type M2',
+      bedroomCount: 3,
+      bedroomsText: '1–3+1',
+    })
+    expect(p).toMatchObject({ noPriceReason: 'no_bedroom_price', bedroomCount: 3, bedroomsText: '1–4+1' })
+    expect(e).toMatchObject({ noPriceReason: 'no_price' })
+    expect('bedroomCount' in e).toBe(false)
+    expect('bedroomPriceRM' in p).toBe(false)
+    expect(sink.rows.every((r) => FinderRowSchema.safeParse(r).success)).toBe(true)
+    // Summaries cover every row that has layouts or details.
+    expect(sink.summaries?.map((s) => s.projectId)).toEqual(['proj-1', 'proj-2'])
+  })
+
+  it('a found result gives rows [matches, alternatives, noPrice]; a match with a layout carries its price', async () => {
+    const withLayout: ProjectMatch = { ...makeMatch(7), bedroomsText: '2–3', bedroomLayout: M2 }
+    const sink: FinderRowSink = { rows: [] }
+    await runTool({ found: true, matches: [withLayout], alternatives: [closest], noPrice: [exsim] }, sink)
+    expect(sink.rows.map((r) => [r.projectId, r.alternative])).toEqual([
+      ['proj-7', undefined],
+      ['proj-1', 'closest_bedrooms'],
+      ['proj-3', 'no_price'],
+    ])
+    expect(sink.rows[0]).toMatchObject({ bedroomPriceRM: 2_400_000, bedroomLayoutLabel: '3+1, Type M2', bedroomCount: 3, bedroomsText: '2–3' })
+    expect('alternative' in sink.rows[0]).toBe(false)
+  })
+
+  it('execute returns the found-arm alternatives and noPrice, with no inline collateral on them', async () => {
+    const { output } = await runTool({ found: true, matches: [makeMatch(7)], alternatives: [closest], noPrice: [exsim] })
+    const out = output as { alternatives: unknown[]; noPrice: unknown[]; matches: Array<{ collateral?: unknown }> }
+    expect(out.alternatives).toHaveLength(1)
+    expect(out.noPrice).toHaveLength(1)
+    expect('collateral' in (out.alternatives[0] as object)).toBe(false)
+  })
+
+  it('the model sees found alternatives and noPrice without layouts or details, matches still capped', async () => {
+    const bigFound: SearchResult = {
+      found: true,
+      matches: Array.from({ length: ROW_COUNT }, (_, i) => makeMatch(i)),
+      alternatives: [closest],
+      noPrice: [pavilion, exsim],
+      soldOutForBedrooms: sold,
+    }
+    const { tool: t, output } = await runTool(bigFound)
+    const toModelOutput = t.toModelOutput as NonNullable<typeof t.toModelOutput>
+    const view = toModelOutput(output as never) as unknown as {
+      value: { matches: unknown[]; alternatives: Array<Record<string, unknown>>; noPrice: Array<Record<string, unknown>>; soldOutForBedrooms: unknown }
+    }
+    expect(view.value.matches).toHaveLength(MAX_MATCHES)
+    for (const a of [...view.value.alternatives, ...view.value.noPrice]) {
+      expect('layouts' in a).toBe(false)
+      expect('details' in a).toBe(false)
+    }
+    expect(view.value.alternatives[0].alternative).toEqual(closest.alternative)
+    expect(view.value.soldOutForBedrooms).toEqual(sold)
+    // The 60-row view stays small even with the extras.
+    expect(JSON.stringify(view).length).toBeLessThan(8_000)
+  })
+
+  it('a no_match passes noPrice (stripped) and soldOutForBedrooms through to the model', async () => {
+    const { tool: t, output } = await runTool(OWNERS_CASE)
+    const toModelOutput = t.toModelOutput as NonNullable<typeof t.toModelOutput>
+    const view = toModelOutput(output as never) as unknown as {
+      value: { gate: string; alternatives: Array<Record<string, unknown>>; noPrice: Array<Record<string, unknown>>; soldOutForBedrooms: unknown }
+    }
+    expect(view.value.gate).toBe('bedrooms')
+    expect(view.value.noPrice.map((n) => n.projectId)).toEqual(['proj-2', 'proj-3'])
+    expect(view.value.noPrice.every((n) => !('layouts' in n))).toBe(true)
+    expect(view.value.alternatives.every((n) => !('layouts' in n))).toBe(true)
+    expect(view.value.soldOutForBedrooms).toEqual(sold)
+  })
+
+  it('an ineligible result is still untouched', async () => {
+    const refusal: SearchResult = { found: false, reason: 'ineligible', why: 'financing' }
+    const { tool: t, output } = await runTool(refusal)
+    const toModelOutput = t.toModelOutput as NonNullable<typeof t.toModelOutput>
+    expect(toModelOutput(output as never)).toEqual({ type: 'json', value: refusal })
+  })
+
+  it('a no_match with only sold-out notes records no rows', async () => {
+    const sink: FinderRowSink = { rows: [{ projectId: 'stale' } as never] }
+    await runTool({ found: false, reason: 'no_match', gate: 'bedrooms', soldOutForBedrooms: sold }, sink)
+    expect(sink.rows).toEqual([])
+  })
+
+  it('the tool description names the new result shapes', () => {
+    const t = makeSearchProjectsTool('en')
+    const d = t.description ?? ''
+    expect(d).toContain('noPrice')
+    expect(d).toContain('closest_bedrooms')
+    expect(d).toContain("gate 'bedrooms'")
+  })
+
+  it('skipClarification names the project-name lookup after a projectDetail miss', () => {
+    const t = makeSearchProjectsTool('en')
+    const schema = t.inputSchema as unknown as { shape: Record<string, { description?: string }> }
+    expect(schema.shape.skipClarification.description).toContain('after projectDetail returned not_found')
+  })
+
+  it('statedCriteria still ignores freeText; a freeText-only call without skipClarification asks', async () => {
+    const { statedCriteria } = await import('./tools')
+    expect(
+      statedCriteria({ locationPref: null, priceMin: null, priceMax: null, bedrooms: null, segment: 'unknown', freeText: 'DC Residensi' } as never),
+    ).toEqual([])
+    mocks.mockSearchProjects.mockResolvedValue(BIG_RESULT)
+    const t = makeSearchProjectsTool('en')
+    const execute = t.execute as NonNullable<typeof t.execute>
+    const out = await execute({ ...INPUT, locationPref: null, priceMax: null, freeText: 'DC Residensi' }, {} as never)
+    expect(out).toMatchObject({ reason: 'needs_clarification' })
+    expect(mocks.mockSearchProjects).not.toHaveBeenCalled()
+    await execute({ ...INPUT, locationPref: null, priceMax: null, freeText: 'DC Residensi', skipClarification: true }, {} as never)
+    expect(mocks.mockSearchProjects).toHaveBeenCalledTimes(1)
+  })
+})

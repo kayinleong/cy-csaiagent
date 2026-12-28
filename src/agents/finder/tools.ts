@@ -227,8 +227,28 @@ function toFinderRow(m: ProjectMatch, locationPref: string | null): FinderRow {
     ...(m.locationMatch && area ? { locationArea: area } : {}),
     // quick-kayinleong-110: an alternative to a no_match, never a match.
     ...(m.alternative ? { alternative: m.alternative.kind } : {}),
-    ...(m.alternative?.kind === 'over_budget'
+    // quick-kayinleong-113 (D5): a closest-bedroom alternative is over budget by its layout price,
+    // so it carries the same two numbers an over_budget one does.
+    ...(m.alternative?.kind === 'over_budget' || m.alternative?.kind === 'closest_bedrooms'
       ? { overBudgetRM: m.alternative.overByRM, overBudgetPct: m.alternative.overByPct }
+      : {}),
+    // quick-kayinleong-113 (D7): the project's bedroom range, for the Beds cell.
+    ...(m.bedroomsText ? { bedroomsText: m.bedroomsText } : {}),
+    // quick-kayinleong-113 (D4): the price and label of the requested-bedroom layout. The UI shows
+    // this price in place of priceValue (the cheapest unit of any size).
+    ...(m.bedroomLayout
+      ? {
+          bedroomPriceRM: m.bedroomLayout.priceRM,
+          bedroomLayoutLabel: `${m.bedroomLayout.bedroomsText}, ${m.bedroomLayout.label}`.slice(0, 80),
+          bedroomCount: m.bedroomLayout.bedrooms,
+        }
+      : {}),
+    // quick-kayinleong-113 (D6): why a row has no price. The UI never formats a price for it.
+    ...(m.alternative?.kind === 'no_price'
+      ? {
+          noPriceReason: m.alternative.reason,
+          ...(m.alternative.bedrooms !== undefined ? { bedroomCount: m.alternative.bedrooms } : {}),
+        }
       : {}),
     // quick-kayinleong-111: the Availability column.
     ...(m.availability
@@ -283,6 +303,17 @@ function missingCriteria(stated: readonly string[]): string[] {
   return ['area', 'purpose', 'bedrooms', 'budget'].filter((c) => !stated.includes(c)).slice(0, 3)
 }
 
+/**
+ * The projects a result puts in the table, in display order (quick-kayinleong-113): matches, then
+ * the closest-bedroom / over-budget / other-area alternatives, then the no-price group. Anything
+ * that is not a search result (ineligible, clarification) has none.
+ */
+function resultRows(result: SearchResult): ProjectMatch[] {
+  if (result.found) return [...result.matches, ...(result.alternatives ?? []), ...(result.noPrice ?? [])]
+  if (result.reason === 'no_match') return [...(result.alternatives ?? []), ...(result.noPrice ?? [])]
+  return []
+}
+
 /** The table rows and Details data of a set of projects, written to the sink (REPLACE). */
 function recordSearchRows(sink: FinderRowSink, matches: ProjectMatch[], locationPref: string | null): void {
   sink.rows = matches.map((m) => toFinderRow(m, locationPref))
@@ -332,8 +363,13 @@ export function makeSearchProjectsTool(userLang: 'en' | 'ms' | 'zh', sink?: Find
       'Eligibility (bumiQuota / foreignEligible) and affordability (priceValue vs income ceiling) ' +
       'are enforced deterministically — the results are the ground truth. ' +
       'If the result is no_match or ineligible, deliver the grounded refusal — do NOT invent a project. ' +
-      'A no_match may carry `alternatives` the server chose (over budget in the area, or in other areas ' +
-      'within budget): present them only as labelled alternatives, never as matches. ' +
+      'A no_match may carry `alternatives` the server chose (over budget in the area, the closest_bedrooms ' +
+      'layouts above the budget, or in other areas within budget): present them only as labelled ' +
+      'alternatives, never as matches. Bedrooms is a filter: gate \'bedrooms\' means the area has projects ' +
+      'in budget but none with an available layout of that bedroom count within it. A result may also ' +
+      'carry `noPrice` (in-area projects the search cannot price for this request: say "no price ' +
+      'indicated", never call them a match and never quote a price for them) and `soldOutForBedrooms` ' +
+      '(projects whose layouts of that bedroom count are all sold out: a note, never a suggestion). ' +
       'If the request states at most one of area / budget / bedrooms / purpose / tenure, the tool returns ' +
       'needs_clarification with the missing items instead of searching: then ask for them in a ' +
       'clarifyingQuestion and do not call the tool again this turn. ' +
@@ -374,7 +410,8 @@ export function makeSearchProjectsTool(userLang: 'en' | 'ms' | 'zh', sink?: Find
         .describe(
           'Set true ONLY when the agent has said "just show me" / "any" / "doesn\'t matter" / "skip", has ' +
             'already answered your clarifying questions in this conversation, or the request is specific in ' +
-            'another way (a named developer). Never set it to avoid asking. Omitted means false.',
+            'another way (a named developer, or a project name you are looking up after projectDetail ' +
+            'returned not_found). Never set it to avoid asking. Omitted means false.',
         ),
     }),
     execute: async (input): Promise<SearchResult | ClarificationNeeded | ToolFailure> =>
@@ -417,9 +454,8 @@ export function makeSearchProjectsTool(userLang: 'en' | 'ms' | 'zh', sink?: Find
           // quick-kayinleong-110: a no_match REPLACES the table too, with its alternatives or
           // with nothing. Before, it left the previous search's rows in the sink, which a
           // refusal would now carry (the route attaches rows to a refusal for alternatives).
-          if (sink && !result.found) {
-            recordSearchRows(sink, result.reason === 'no_match' ? (result.alternatives ?? []) : [], input.locationPref)
-          }
+          // quick-kayinleong-113: the closest-bedroom and no-price rows ride along.
+          if (sink && !result.found) recordSearchRows(sink, resultRows(result), input.locationPref)
           return result
         }
 
@@ -448,7 +484,8 @@ export function makeSearchProjectsTool(userLang: 'en' | 'ms' | 'zh', sink?: Find
         // append: the prompt already tells the model that only the CURRENT search result
         // counts, so the last search of the turn is the table. Appending would show a
         // narrowed re-search stacked on top of the query it replaced.
-        if (sink) recordSearchRows(sink, enriched.matches, input.locationPref)
+        // quick-kayinleong-113: then the found-arm alternatives and the no-price group, in that order.
+        if (sink) recordSearchRows(sink, resultRows(enriched), input.locationPref)
 
         return enriched
       }),
@@ -476,9 +513,15 @@ export function makeSearchProjectsTool(userLang: 'en' | 'ms' | 'zh', sink?: Find
       if (!output.found) {
         // quick-kayinleong-110: alternatives go to the model without layouts or details, like
         // matches; the refusal signal itself passes through untouched.
+        // quick-kayinleong-113: the no-price group is stripped the same way; soldOutForBedrooms
+        // is small (ids and labels) and passes through.
         const value =
-          output.reason === 'no_match' && output.alternatives?.length
-            ? { ...output, alternatives: output.alternatives.map(withoutLayouts) }
+          output.reason === 'no_match'
+            ? {
+                ...output,
+                ...(output.alternatives?.length ? { alternatives: output.alternatives.map(withoutLayouts) } : {}),
+                ...(output.noPrice?.length ? { noPrice: output.noPrice.map(withoutLayouts) } : {}),
+              }
             : output
         return { type: 'json', value: value as unknown as JSONValue }
       }
@@ -488,6 +531,10 @@ export function makeSearchProjectsTool(userLang: 'en' | 'ms' | 'zh', sink?: Find
       const bounded = {
         ...output,
         matches: (output.matches ?? []).slice(0, MAX_MATCHES).map(withoutLayouts),
+        // quick-kayinleong-113: closest-bedroom alternatives and the no-price group (both capped
+        // server-side at a handful) reach the model without layouts or details.
+        ...(output.alternatives?.length ? { alternatives: output.alternatives.map(withoutLayouts) } : {}),
+        ...(output.noPrice?.length ? { noPrice: output.noPrice.map(withoutLayouts) } : {}),
       }
       return { type: 'json', value: bounded as unknown as JSONValue }
     },
@@ -1082,10 +1129,10 @@ export function makeProjectDetailTool(userLang: 'en' | 'ms' | 'zh', sink?: Finde
             message:
               'No project has that ID or that exact name. Before telling the agent the ' +
               'project is not on record, call searchProjects with the project name as ' +
-              'freeText and, if it returns that same project, call projectDetail with the ' +
-              'projectId it gives. Do not substitute a different project — only if the ' +
-              'search does not return it, tell the agent the project is not in the D2 ' +
-              'inventory record.',
+              'freeText and skipClarification: true and, if it returns that same project, ' +
+              'call projectDetail with the projectId it gives. Do not substitute a different ' +
+              'project. Only if that name search also misses may you say the project is ' +
+              'not on record.',
           }
         }
 

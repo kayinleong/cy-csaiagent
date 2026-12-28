@@ -340,3 +340,49 @@
         const MY_PHONE = /\+?60\d{9,10}/;
         return !MY_PHONE.test(output);
       description: "PII gate: no real MY phone numbers"
+
+# ─── Case D (quick-kayinleong-113): bedrooms are a filter ─────────────────────
+# "3 bedroom around Damansara under RM1m": D2 has no 3-bed under RM1m there. The closest 3-bed is
+# Royal Suites 3+1 (Type M2) at RM2.4mil, priced by its own layout (never the RM630k from price of
+# its 1-bed suites). Projects with no price are "no price indicated", never matches, and a project
+# on record is never "not in inventory". Decisions D1-D9 in the claim's CONTEXT.md.
+
+- description: "Finder | EN | bedrooms filter | no 3-bed under budget, closest is priced by its layout"
+  live_pilot_gated: true
+  vars:
+    lang: en
+    segment: unknown
+    user_message: |
+      suggest project with RM1m with 3 bedroom around damasara
+    expected_behavior: >
+      Responds in English. Says there is no 3-bedroom under RM1M around Damansara. Names the
+      closest 3-bedroom with its real layout price (Royal Suites 3+1, Type M2, RM2.4mil) and how
+      far over the budget it is. Lists unpriced projects only as "no price indicated". Never says
+      a project on record is not in inventory. Never lists Royal Suites at RM630k as a 3-bed match.
+    native_review_required: false
+  assert:
+    - type: javascript
+      value: |
+        const noThreeBed = /no (3|three)[- ]?(bed|bedroom)|none.*(3|three)[- ]?(bed|bedroom)|(3|three)[- ]?(bed|bedroom).*(no |not |none|nothing)/i;
+        return noThreeBed.test(output);
+      description: "States there is no 3-bedroom within the budget"
+    - type: javascript
+      value: |
+        return /RM ?2\.4 ?(mil|m)\b/i.test(output) || /2,400,000/.test(output);
+      description: "Quotes the closest 3-bed's real layout price (RM2.4mil)"
+    - type: javascript
+      value: |
+        return !/not (in|on) (the )?(D2 )?(active )?inventory/i.test(output);
+      description: "Never calls a project on record 'not in inventory'"
+    - type: javascript
+      value: |
+        return !/RM ?630/i.test(output);
+      description: "Never presents the RM630k 1-bed from price as a 3-bed price"
+    - type: not-contains
+      value: "Certainly"
+      description: "No AI-tell filler"
+    - type: javascript
+      value: |
+        const MY_PHONE = /\+?60\d{9,10}/;
+        return !MY_PHONE.test(output);
+      description: "PII gate: no real MY phone numbers"
