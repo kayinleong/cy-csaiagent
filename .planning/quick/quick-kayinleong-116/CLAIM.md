@@ -84,8 +84,64 @@ Four parallel executors, each owning separate files:
 
 ## What has changed
 
-(Filled in as work completes.)
+| Commit | Change |
+|---|---|
+| `96d5a49` | Claim, plus the read-only data counters. Backups added to `.gitignore`. |
+| `bb35dac` | **E2.** Removed `/whatsapp-import`, `/cohorts` and `/leads`: 10 files, sidebar, i18n. The cohort type and queries are gone, and days to first close is now org-wide. Orchestrator part: the conversation log has no Lead column, and the agent profile has no "Active leads" tile. |
+| `452b27b` | **E1.** Inventory: CSV import removed. A slide-out Sheet with Details and Collateral tabs. Collateral lists the existing links (grouped, de-duplicated) and the project's KB documents, then the add form; it loads through `loadProjectLibraryAction`, which is admin-gated. Sort by name, status, price and beds; filter by status, tenure, bedrooms and price band over all projects. |
+| `0e0f42f` | **E3.** One auto chat routes to finder or reply; coach is no longer routed, and "Talk to my coach" stays. Reply needs no lead: the lead picker, lead actions and `leadContext.ts` are removed, and `replyEdits.leadId` is optional. Two PDPA holes closed: the reply prompt and the router classifier now get the redacted text. A stale stored conversation starts a fresh thread quietly. A new hero card. The router and reply gold sets are updated (not run, live-pilot gated). |
+| `de9ebc0` | **E4.** The data-cleanup runner and its report, `cleanup-data.APPLY.md`. |
+
+### Live data (Firestore, 28 December 2026)
+
+Applied with `cleanup-data.ts --apply --expect-plan ce60fb57…`. The dry run was re-run just before applying, and the fingerprint was unchanged.
+
+- **Deleted, 7,651 docs:**
+  - 539 conversations and 1,526 messages. 11 of those messages sat under conversation ids that had no conversation doc.
+  - 1 conversation flag, 19 escalations, 2 knowledge gaps, 5 rate budgets.
+  - 249 superseded KB docs and 324 chunks.
+  - 1,328 ingestion jobs and their 2,489 shard sub-docs. The 3 non-complete jobs were last updated on 23 June and 6 September, so they were stale.
+  - 1,168 duplicate collateral links.
+  - 1 cohort.
+- **Fields removed:** `cohortId` on 2 agent profiles.
+- **Kept:**
+  - 1 collateral doc with no link but with a storage path.
+  - All 93 projects.
+  - All 1,165 published KB docs and their 34,600 chunks.
+  - 10,883 unique collateral links.
+  - Usage events (690) and rollups (57).
+  - The audit log (2,973, plus 14 cleanup rows).
+  - replyEdits (2).
+  - Firebase Storage was not touched.
+- **Safety:**
+  - A backup of every deleted doc and field went to `backups/2026-12-28T04-47-09-337Z.json` (42.8 MB, gitignored) and was read back intact before the first delete.
+  - Re-reads found 0 planned refs left, 0 cohortId fields left and 0 count mismatches in the kept collections.
+  - 14 `data_cleanup` audit rows were written.
+  - To undo: `--restore <backup>`.
 
 ## Verification
 
-(Filled in before close.)
+### Regression report
+
+**What was tested**
+- `npx vitest run`: 1,996 passed and 223 skipped. The one failure, `tests/finder-corpus-gates.test.ts`, is an ENOENT on the gitignored corpus and fails the same way before this claim.
+- The cleanup runner's own suite: 20 of 20 pass, covering the planner, the collateral keep rule, the fingerprint, phantom parents and the backup serde round trip.
+- `tsc --noEmit`: 0 errors after `next typegen`.
+- ESLint: 0 errors (7 older warnings).
+- i18n: en, ms and zh each have the same 726 keys.
+- Live re-count after the cleanup: see the counts above. Every kept collection is unchanged; the audit log grew by 14.
+
+**What passed**
+- The router tests: a pasted WhatsApp message goes to reply; a budget and area question goes to finder; a coach-like question goes to finder.
+- The reply route works with no `leadId`. The draft never auto-sends, `no_sop_match` holds, and the audit row has no lead reference.
+- The stale-thread tests (9).
+- The inventory list-view tests (20), link-label tests (4) and project-library tests (13).
+- The sidebar test: no role sees the removed pages.
+
+**Ruled out**
+- **KB pages after the job deletion:** with no job, `readIngestedContent` returns `jobStatus: null`, and the KB doc page shows its normal view. The two published docs that showed a stale "processing" no longer do.
+- **Rate limits:** the budget doc is created again on first use (quick-008).
+
+**Not verified yet**
+- A browser check of the inventory panel, the filters and the chat. The owner's session expired; this needs their sign-in.
+- The deployed app still runs older code until the next deploy.
