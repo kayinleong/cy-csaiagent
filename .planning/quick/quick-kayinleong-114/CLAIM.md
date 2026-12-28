@@ -62,6 +62,11 @@ The per-part details are in `TA-SUMMARY.md` and `TB-SUMMARY.md`.
 - `/conversations` without `cid`: unchanged (`initialCid` defaults to null).
 - `ProjectList` and `ProjectForm`: they read only fields the serializer keeps. `vpDate instanceof Date` still holds.
 
-**Not verified**
-- A browser check of `/en/inventory`, `/en/flags`, Add user and the sidebar. The admin pages need the owner's Firebase sign-in, which Claude does not do.
-- Side effect to know: erasure requests can no longer be filed from the admin UI. The engine and its unused constants (`PDPA_POLICY`, `PDPA_ERASURE_ROUTE`) remain.
+**Browser check (2026-12-28, local dev server on this branch, the owner signed in as admin)**
+- `/en/inventory` renders: "Projects (93)", the first page of rows, no console errors.
+- `/en/flags`: clicking the flagged row opens `/en/conversations?cid=chat-075c90a…`, and the conversation log dialog loads its messages.
+- `/en/users`: the list has no cohort column. With role New Agent selected, Add user shows Email, Temporary password, Display name and Role, with no cohort.
+- The sidebar has 16 links, none to the removed pages. `/en/erasure`, `/en/pdpa-settings` and `/en/integrations` return 404.
+
+**Side effect to know**
+- erasure requests can no longer be filed from the admin UI. The engine and its unused constants (`PDPA_POLICY`, `PDPA_ERASURE_ROUTE`) remain.
