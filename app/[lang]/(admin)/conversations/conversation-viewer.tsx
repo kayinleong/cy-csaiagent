@@ -25,7 +25,7 @@
  *   - 05-PATTERNS.md §conversation-viewer.tsx
  */
 
-import { useState, useTransition } from 'react'
+import { useEffect, useRef, useState, useTransition } from 'react'
 import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
 import {
@@ -57,6 +57,8 @@ import type { ConversationMessage, ConversationRef } from './actions'
 
 interface ConversationViewerProps {
   lang: string
+  /** Validated conversation id from the `?cid=` deep-link (flag queue); opened once on mount. */
+  initialCid?: string | null
 }
 
 /** Format an ISO date string as a relative time (e.g. "2 days ago"). */
@@ -83,7 +85,7 @@ function pillarBadgeVariant(pillar: string | null): 'default' | 'secondary' | 'o
   return 'outline'
 }
 
-export function ConversationViewer({ lang: _lang }: ConversationViewerProps) {
+export function ConversationViewer({ lang: _lang, initialCid = null }: ConversationViewerProps) {
   const t = useTranslations('adminConversations')
   const tf = useTranslations('flagQueue')
 
@@ -152,6 +154,17 @@ export function ConversationViewer({ lang: _lang }: ConversationViewerProps) {
       }
     })
   }
+
+  // Deep-link from the flag queue: open the requested conversation once, through the same
+  // openConversation path (admin-gated + audited server action). A failed load shows the
+  // existing thread error; the ref guard stops a StrictMode double-run from loading twice.
+  const openedInitialRef = useRef(false)
+  useEffect(() => {
+    if (!initialCid || openedInitialRef.current) return
+    openedInitialRef.current = true
+    openConversation(initialCid)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount
+  }, [])
 
   function closeDialog() {
     setDialogOpen(false)

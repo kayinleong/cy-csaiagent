@@ -57,6 +57,7 @@ import {
 import { listFlags, reviewFlag, dismissFlag } from './actions'
 import { Paginator, usePagination } from '../../_components/paginator'
 import type { FlagRow, FlagStatus } from './actions'
+import { flagConversationHref } from './conversation-link'
 
 interface FlagQueueProps {
   initialFlags: FlagRow[]
@@ -86,7 +87,7 @@ function formatDate(iso: string | null): string {
   }
 }
 
-export function FlagQueue({ initialFlags, lang, isAdmin: _isAdmin }: FlagQueueProps) {
+export function FlagQueue({ initialFlags, lang, isAdmin }: FlagQueueProps) {
   const t = useTranslations('flagQueue')
 
   const [flags, setFlags] = useState<FlagRow[]>(initialFlags)
@@ -174,13 +175,19 @@ export function FlagQueue({ initialFlags, lang, isAdmin: _isAdmin }: FlagQueuePr
           {pageItems.map((flag) => (
             <TableRow key={flag.id}>
               <TableCell className="font-mono text-xs">
-                {/* Deep-link to the EXISTING audited viewer — content lives there, not here (D-10). */}
-                <Link
-                  href={`/${lang}/conversations?cid=${encodeURIComponent(flag.conversationId)}`}
-                  className="underline underline-offset-4 hover:text-primary"
-                >
-                  {flag.conversationId.slice(0, 12)}…
-                </Link>
+                {/* Deep-link to the EXISTING audited viewer — content lives there, not here (D-10).
+                    The viewer is admin-only, so a coach sees the id as plain text (no link into a redirect). */}
+                {(() => {
+                  const href = flagConversationHref(lang, flag.conversationId, isAdmin)
+                  const label = `${flag.conversationId.slice(0, 12)}…`
+                  return href ? (
+                    <Link href={href} className="underline underline-offset-4 hover:text-primary">
+                      {label}
+                    </Link>
+                  ) : (
+                    <span>{label}</span>
+                  )
+                })()}
               </TableCell>
               <TableCell className="max-w-xs truncate text-sm">{flag.reason}</TableCell>
               <TableCell>

@@ -27,27 +27,12 @@ import { getTranslations } from 'next-intl/server'
 import { requireUser, UnauthorizedError } from '@/src/firebase/auth'
 import { listProjects } from '@/src/inventory/list'
 import { ProjectList, type SerializableProjectWithId } from './project-list'
+import { serializeProjectData } from './serialize-project'
 import { ProjectForm } from './project-form'
 import { ImportForm } from './import-form'
 
 interface PageProps {
   params: Promise<{ lang: string }>
-}
-
-/**
- * Firestore `Timestamp` → plain `Date` (or null). A Timestamp is a class instance
- * and cannot cross the RSC→Client boundary unserialized — passing it raw throws
- * "Only plain objects… can be passed to Client Components". `Date` is a supported
- * serializable built-in, and returning a real `Date` keeps the `vpDate instanceof
- * Date` guards in ProjectList/ProjectForm working. Returns null for missing values
- * (vpDate is null when VP is not yet completed).
- */
-function toDate(value: unknown): Date | null {
-  if (value == null) return null
-  if (value instanceof Date) return value
-  const t = value as { toDate?: () => Date }
-  if (typeof t.toDate === 'function') return t.toDate()
-  return null
 }
 
 export async function generateMetadata() {
@@ -89,16 +74,23 @@ export default async function InventoryAdminPage({ params }: PageProps) {
   let projects: Awaited<ReturnType<typeof listProjects>> = []
   try {
     projects = await listProjects(user)
-  } catch {
-    // Non-blocking — show empty list on error; admin can still add/import
+  } catch (err) {
+    // Non-blocking — show empty list on error; admin can still add/import. Logged (error
+    // name/message only, no PII) so an empty list caused by a failure is not silent.
+    console.error(
+      '[inventory] listProjects failed:',
+      err instanceof Error ? `${err.name}: ${err.message}` : 'unknown error',
+    )
     projects = []
   }
 
-  // Serialize the Firestore Timestamp (vpDate) before the projects cross into the
-  // ProjectList client component — the RSC→Client boundary only accepts plain objects.
+  // Make each doc client-safe before it crosses into the ProjectList client component —
+  // the RSC→Client boundary only accepts plain objects. Live docs carry Firestore
+  // Timestamps (vpDate, clientWorkbookImportedAt, nested unitTypes) and an `embedding`
+  // VectorValue; serializeProjectData converts/drops them (quick-kayinleong-114).
   const serializedProjects: SerializableProjectWithId[] = projects.map(({ id, data }) => ({
     id,
-    data: { ...data, vpDate: toDate(data.vpDate) },
+    data: serializeProjectData(data),
   }))
 
   const t = await getTranslations('inventory')

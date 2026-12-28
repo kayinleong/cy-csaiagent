@@ -20,9 +20,12 @@ import { redirect } from 'next/navigation'
 import { getTranslations } from 'next-intl/server'
 import { requireUser, UnauthorizedError } from '@/src/firebase/auth'
 import { ConversationViewer } from './conversation-viewer'
+import { parseInitialCid } from './initial-cid'
 
 interface PageProps {
   params: Promise<{ lang: string }>
+  // Next.js 16: searchParams is a Promise. `cid` comes from the flag queue deep-link.
+  searchParams: Promise<{ cid?: string | string[] }>
 }
 
 export async function generateMetadata() {
@@ -31,8 +34,9 @@ export async function generateMetadata() {
   }
 }
 
-export default async function ConversationsAdminPage({ params }: PageProps) {
+export default async function ConversationsAdminPage({ params, searchParams }: PageProps) {
   const { lang } = await params
+  const { cid } = await searchParams
 
   // ── Admin gate (verbatim copy of kb/page.tsx:43-68) ───────────────────────
   const cookieStore = await cookies()
@@ -61,6 +65,10 @@ export default async function ConversationsAdminPage({ params }: PageProps) {
     redirect(`/${lang}`)
   }
 
+  // Untrusted URL value: validated (<=200 chars, [A-Za-z0-9_-]) or ignored. The viewer loads
+  // it through the same admin-gated, audited server action as a search-result click.
+  const initialCid = parseInitialCid(cid)
+
   const t = await getTranslations('adminConversations')
 
   return (
@@ -70,7 +78,7 @@ export default async function ConversationsAdminPage({ params }: PageProps) {
         <p className="mt-1 text-sm text-muted-foreground">{t('pageSubtitle')}</p>
       </div>
 
-      <ConversationViewer lang={lang} />
+      <ConversationViewer lang={lang} initialCid={initialCid} />
     </div>
   )
 }
