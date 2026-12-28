@@ -334,7 +334,6 @@
     "roles": "Peranan",
     "users": "Pengguna",
     "usage": "Penggunaan",
-    "erasure": "Pemadaman",
     "sectionHome": "Laman Utama",
     "sectionKnowledge": "Pengurusan Pengetahuan",
     "sectionAgents": "Ejen & Kohort",
@@ -345,14 +344,12 @@
     "agents": "Ejen",
     "escalations": "Eskalasi",
     "coachAnalytics": "Analitik Jurulatih",
-    "integrations": "Integrasi",
     "cohorts": "Kohort",
     "agentProfiles": "Profil ejen",
     "coachAssignment": "Penugasan jurulatih",
     "flags": "Ditanda",
     "auditLog": "Log audit",
     "modelConfig": "Konfigurasi model",
-    "pdpaSettings": "Tetapan PDPA",
     "daysToFirstClose": "Hari ke penutupan pertama",
     "leads": "Prospek"
   },
@@ -391,13 +388,6 @@
     "quickActionsTitle": "Tindakan Pantas",
     "empty": "Belum ada data. Metrik akan muncul di sini selepas usage-rollup pertama dijalankan.",
     "stale": "Memaparkan data dari {relative}. Rollup terkini mungkin belum dijalankan."
-  },
-  "integrations": {
-    "title": "Integrasi",
-    "subtitle": "Integrasi terurus untuk D2. Tiada yang dikonfigurasikan.",
-    "emptyHeading": "Tiada integrasi dikonfigurasikan",
-    "emptyBody": "Integrasi ialah keupayaan terurus pada masa hadapan. WhatsApp Business API tertakluk kepada gerbang graduasi dan belum tersedia. Balasan sentiasa salin-ke-papan-keratan — platform tidak pernah menghantar mesej bagi pihak anda.",
-    "comingSoonBadge": "Akan datang"
   },
   "errors": {
     "notFound": "Halaman tidak dijumpai.",
@@ -589,45 +579,6 @@
     "daysToCloseEmpty": "Belum ada penutupan pertama direkodkan untuk kohort ini.",
     "daysValue": "{days} hari"
   },
-  "adminErasure": {
-    "navLabel": "Pemadaman",
-    "pageTitle": "Pemadaman Data PDPA",
-    "pageSubtitle": "Padamkan data peribadi subjek data secara kekal di semua koleksi. Tindakan ini tidak boleh dibatalkan.",
-    "idle": "Cari lead atau ejen untuk memulakan permintaan pemadaman.",
-    "subjectTypeLead": "Lead",
-    "subjectTypeAgent": "Ejen",
-    "searchPlaceholder": "Cari mengikut ID lead atau UID ejen…",
-    "noResults": "Tiada subjek dijumpai.",
-    "agentLookupLabel": "Cari ejen melalui e-mel",
-    "agentLookupPlaceholder": "Cari melalui e-mel…",
-    "agentLookupEmpty": "Tiada ejen sepadan.",
-    "agentLookupSelected": "Dipilih: {email}",
-    "blastRadiusTitle": "Pratonton radius letupan",
-    "blastRadiusHint": "Kiraan baca sahaja rekod yang akan dipadam. Tiada data telah diubah.",
-    "eraseButton": "Padam…",
-    "confirmTitle": "Padamkan subjek data ini secara kekal?",
-    "confirmBody": "Ini akan memadamkan data peribadi {ref} secara kekal merentasi semua koleksi (perbualan, mesej, konteks lead, edit balasan, eskalasi, jurang pengetahuan, profil, storan). Ini tidak boleh dibatalkan. Log audit dikekalkan (cincang sahaja) sebagai rekod undang-undang bahawa pemadaman telah berlaku.",
-    "typeToConfirmLabel": "Taip \"{ref}\" untuk mengesahkan",
-    "typeToConfirmMismatch": "Nilai yang anda taip tidak sepadan. Sila taip rujukan subjek dengan tepat.",
-    "confirmErase": "Padam secara kekal",
-    "cancel": "Batal",
-    "requestQueued": "Permintaan pemadaman dimasukkan dalam baris gilir. Sapuan akan melengkapkan baki kumpulan dalam masa 72 jam.",
-    "statusTitle": "Status Permintaan Pemadaman",
-    "colSubject": "Subjek",
-    "colType": "Jenis",
-    "colStatus": "Status",
-    "colRequestedAt": "Diminta",
-    "colCompletedAt": "Selesai",
-    "colSla": "SLA",
-    "statusPending": "Dimasukkan — sapuan akan melengkapkan baki kumpulan.",
-    "statusInProgress": "Sedang diproses — sapuan memproses kumpulan.",
-    "statusComplete": "Pemadaman selesai. Log audit dikekalkan.",
-    "statusFailed": "Pemadaman gagal. Sila cuba lagi.",
-    "slaMet": "Dalam sasaran 72j",
-    "slaRemaining": "{n}j lagi",
-    "retry": "Cuba lagi",
-    "auditRetainedNote": "Log audit (cincang sahaja) dikekalkan sebagai rekod undang-undang bahawa pemadaman telah berlaku."
-  },
   "flagQueue": {
     "navLabel": "Ditanda",
     "pageTitle": "Perbualan Ditanda",
@@ -730,7 +681,6 @@
     "noAgents": "Belum ada ejen untuk dipaparkan."
   },
   "agentProfile": {
-    "cohortBadge": "Kohort: {cohort}",
     "tileActiveLeads": "Lead aktif",
     "tileEscalations": "Eskalasi",
     "tileKnowledgeGaps": "Jurang pengetahuan",
@@ -792,20 +742,6 @@
     "emptyBody": "Laraskan tapisan tindakan, pelaku, atau tarikh untuk meluaskan carian.",
     "genericError": "Paparan ini masih sedang disediakan. Cuba lagi dalam beberapa minit."
   },
-  "adminPdpa": {
-    "policy": {
-      "dataResidency": "Pemastautinan data",
-      "piiPseudonymization": "Penyamaran PII",
-      "usageEventsTtl": "Pengekalan acara penggunaan",
-      "auditHashesOnly": "Log audit",
-      "erasureSla": "SLA pemadaman"
-    },
-    "pageTitle": "Tetapan PDPA",
-    "pageSubtitle": "Dasar perlindungan data dan aliran kerja pemadaman untuk penyewa ini.",
-    "policyTitle": "Dasar perlindungan data",
-    "policyDescription": "Data peribadi dinyahkenalpasti pada sempadan AI dan tidak pernah dilog. Log audit menyimpan hash sahaja. Gunakan aliran pemadaman untuk memadam data peribadi subjek data secara kekal.",
-    "openErasureCta": "Buka aliran pemadaman"
-  },
   "adminUsers": {
     "pageTitle": "Pengguna",
     "pageSubtitle": "Lihat semua pengguna dan tambah akaun baharu.",
@@ -828,11 +764,6 @@
     "roleSeniorCoach": "Jurulatih Kanan",
     "roleAdmin": "Pentadbir",
     "roleReadOnly": "Baca sahaja",
-    "cohortLabel": "Kohort (pilihan)",
-    "cohortPlaceholder": "Pilih kohort",
-    "cohortNone": "Tiada kohort",
-    "cohortHint": "Tetapkan ejen baharu ini ke kumpulan kemasukan untuk menjejaki kemajuan dan prestasi bersama.",
-    "cohortEmptyHint": "Tiada kohort lagi — cipta satu di halaman Kohort dahulu.",
     "submit": "Cipta pengguna",
     "created": "Pengguna dicipta.",
     "errors": {

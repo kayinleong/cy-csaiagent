@@ -15,7 +15,6 @@
 
 import { getTranslations } from 'next-intl/server'
 import { requireRole } from '../../_lib/require-role'
-import { listCohorts, type CohortSummary } from '../cohorts/actions'
 import { listUsersWithRoles, type UserWithRole } from '../roles/actions'
 import { listRateBudgets, type RateBudgetSummary } from './actions'
 import { AddUserForm } from './add-user-form'
@@ -62,18 +61,6 @@ export default async function UsersAdminPage({ params }: PageProps) {
     budgets = []
   }
 
-  // Cohorts power the new-agent intake-batch picker. Non-blocking — render an
-  // empty picker rather than crash if the read fails.
-  let cohorts: CohortSummary[] = []
-  try {
-    const result = await listCohorts()
-    if (result.ok) {
-      cohorts = result.cohorts
-    }
-  } catch {
-    cohorts = []
-  }
-
   const t = await getTranslations('adminUsers')
 
   return (
@@ -93,7 +80,7 @@ export default async function UsersAdminPage({ params }: PageProps) {
         {/* Add a new user */}
         <section>
           <h2 className="mb-4 text-lg font-semibold">{t('addTitle')}</h2>
-          <AddUserForm cohorts={cohorts} />
+          <AddUserForm />
         </section>
       </div>
     </div>

@@ -7,9 +7,8 @@
  * admin-gated createUser Server Action. Submits with useTransition + sonner
  * toast (same pattern as role-assignment.tsx / cohort-management.tsx).
  *
- * The cohort picker appears ONLY when role === 'new-agent' (the only role with an
- * agentProfiles doc, and therefore the only role that can join an intake batch).
- * Selecting a cohort closes the previously-orphaned cohort write-gap (COH-02).
+ * No cohort is asked for here — cohort membership is not part of user creation
+ * (quick-kayinleong-114). The cohort data model and the Cohorts admin page are unchanged.
  *
  * All strings resolve from the adminUsers.* namespace (trilingual — hard constraint).
  * Server-side error codes are mapped to localized copy via errorKey().
@@ -29,23 +28,15 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { createUser, type CreateUserErrorCode } from './actions'
-import type { CohortSummary } from '../cohorts/actions'
 import type { Role } from '@/src/firebase/auth'
 
-const NO_COHORT = '__none__'
-
-interface AddUserFormProps {
-  cohorts: CohortSummary[]
-}
-
-export function AddUserForm({ cohorts }: AddUserFormProps) {
+export function AddUserForm() {
   const t = useTranslations('adminUsers')
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [role, setRole] = useState<Role | ''>('')
-  const [cohortId, setCohortId] = useState<string>(NO_COHORT)
 
   const [isPending, startTransition] = useTransition()
 
@@ -60,7 +51,6 @@ export function AddUserForm({ cohorts }: AddUserFormProps) {
     setPassword('')
     setDisplayName('')
     setRole('')
-    setCohortId(NO_COHORT)
   }
 
   function handleSubmit() {
@@ -72,8 +62,6 @@ export function AddUserForm({ cohorts }: AddUserFormProps) {
         password,
         displayName: displayName || undefined,
         role,
-        // Only forward a cohort for a new-agent with an explicit selection.
-        cohortId: role === 'new-agent' && cohortId !== NO_COHORT ? cohortId : undefined,
       })
 
       if (result.ok) {
@@ -144,29 +132,6 @@ export function AddUserForm({ cohorts }: AddUserFormProps) {
           </SelectContent>
         </Select>
       </div>
-
-      {/* Cohort — only for new-agent (the only role with an agent profile) */}
-      {role === 'new-agent' && (
-        <div className="space-y-2">
-          <Label>{t('cohortLabel')}</Label>
-          <Select value={cohortId} onValueChange={setCohortId}>
-            <SelectTrigger className="w-64">
-              <SelectValue placeholder={t('cohortPlaceholder')} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NO_COHORT}>{t('cohortNone')}</SelectItem>
-              {cohorts.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <p className="text-xs text-muted-foreground">
-            {cohorts.length === 0 ? t('cohortEmptyHint') : t('cohortHint')}
-          </p>
-        </div>
-      )}
 
       <Button onClick={handleSubmit} disabled={!canSubmit}>
         {isPending ? '…' : t('submit')}

@@ -30,8 +30,6 @@ import {
   MessagesSquare,
   BarChart3,
   ShieldCheck,
-  Plug,
-  Trash2,
   Boxes,
   UserCircle,
   UserCog,
@@ -40,7 +38,6 @@ import {
   Flag,
   ScrollText,
   SlidersHorizontal,
-  ShieldAlert,
   MessageSquareText,
 } from 'lucide-react'
 import type { Role } from '@/src/firebase/auth'
@@ -59,8 +56,6 @@ export type NavItemKey =
   | 'usage'
   | 'roles'
   | 'users'
-  | 'integrations'
-  | 'erasure'
   // ── Phase-7 net-new surfaces (NAV-01 / D-25) ──────────────────────────────
   | 'cohorts'
   | 'agentProfiles'
@@ -68,7 +63,6 @@ export type NavItemKey =
   | 'flags'
   | 'auditLog'
   | 'modelConfig'
-  | 'pdpaSettings'
   // ── quick-046: the admin lead registry (the missing producer for the Reply
   // pillar — Reply requires a leadId and nothing created `leads/{id}` before).
   | 'leads'
@@ -181,14 +175,12 @@ export function buildSections(lang: string): Section[] {
         // Add-user provisioning surface (create a Firebase Auth account + grant a role).
         // Admin-only; sits next to Roles (assign a role to an existing user).
         { key: 'users', href: `/${lang}/users`, icon: UserPlus, roles: ['admin'] },
-        // Integrations shell route is built in plan 06-07; the nav entry references it now.
-        { key: 'integrations', href: `/${lang}/integrations`, icon: Plug, roles: ['admin'] },
-        { key: 'erasure', href: `/${lang}/erasure`, icon: Trash2, roles: ['admin'] },
-        // ── Phase-7 (D-25): audit-log viewer, model-config, PDPA settings — all
-        // admin-only (D-24: read-only excluded).
+        // ── Phase-7 (D-25): audit-log viewer, model-config — admin-only
+        // (D-24: read-only excluded). The integrations / erasure / pdpa-settings
+        // admin pages were removed (quick-kayinleong-114); the PDPA engine in
+        // src/pdpa/* is untouched.
         { key: 'auditLog', href: `/${lang}/audit-log`, icon: ScrollText, roles: ['admin'] },
         { key: 'modelConfig', href: `/${lang}/model-config`, icon: SlidersHorizontal, roles: ['admin'] },
-        { key: 'pdpaSettings', href: `/${lang}/pdpa-settings`, icon: ShieldAlert, roles: ['admin'] },
       ],
     },
   ]
@@ -201,7 +193,7 @@ export function buildSections(lang: string): Section[] {
  *
  * read-only sees EXACTLY: Home + Knowledge(kb viewer) + Analytics(usage).
  * senior-coach sees: Home + Agents(dashboard, agentProfiles) + Conversations(flags) —
- *   never roles/erasure/integrations/inventory. (The dashboard page still carries the
+ *   never roles/inventory. (The dashboard page still carries the
  *   stall inbox + coach analytics; their duplicate nav deep-links were removed.)
  * admin sees all six sections with all their items.
  *

@@ -239,7 +239,6 @@ export default async function LangPage({
         { label: 'Usage & Cost', href: `/${lang}/usage` },
         { label: 'Conversations', href: `/${lang}/conversations` },
         { label: 'Roles & Permissions', href: `/${lang}/roles` },
-        { label: 'Integrations', href: `/${lang}/integrations` },
       ]
     }
     if (role === 'senior-coach') {

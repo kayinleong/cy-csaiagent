@@ -332,7 +332,6 @@
     "roles": "Roles",
     "users": "Users",
     "usage": "Usage",
-    "erasure": "Erasure",
     "sectionHome": "Home",
     "sectionKnowledge": "Knowledge Management",
     "sectionAgents": "Agents & Cohorts",
@@ -343,14 +342,12 @@
     "agents": "Agents",
     "escalations": "Escalations",
     "coachAnalytics": "Coach Analytics",
-    "integrations": "Integrations",
     "cohorts": "Cohorts",
     "agentProfiles": "Agent profiles",
     "coachAssignment": "Coach assignment",
     "flags": "Flagged",
     "auditLog": "Audit log",
     "modelConfig": "Model config",
-    "pdpaSettings": "PDPA settings",
     "daysToFirstClose": "Days to first close",
     "leads": "Leads"
   },
@@ -389,13 +386,6 @@
     "quickActionsTitle": "Quick Actions",
     "empty": "No data yet. Metrics appear here after the first usage rollup runs.",
     "stale": "Showing data from {relative}. The latest rollup may not have run yet."
-  },
-  "integrations": {
-    "title": "Integrations",
-    "subtitle": "Managed integrations for D2. None are configured.",
-    "emptyHeading": "No integrations configured",
-    "emptyBody": "Integrations are a managed, future capability. WhatsApp Business API is graduation-gated and not available yet. Replies are always copy-to-clipboard — the platform never sends messages on your behalf.",
-    "comingSoonBadge": "Coming soon"
   },
   "errors": {
     "notFound": "Page not found.",
@@ -587,45 +577,6 @@
     "daysToCloseEmpty": "No first-close recorded for this cohort yet.",
     "daysValue": "{days} days"
   },
-  "adminErasure": {
-    "navLabel": "Erasure",
-    "pageTitle": "PDPA Data Erasure",
-    "pageSubtitle": "Permanently erase a data subject's personal data across all collections. This action is irreversible.",
-    "idle": "Search a lead or agent to begin an erasure request.",
-    "subjectTypeLead": "Lead",
-    "subjectTypeAgent": "Agent",
-    "searchPlaceholder": "Search by lead ID or agent UID…",
-    "noResults": "No subjects found.",
-    "agentLookupLabel": "Find agent by email",
-    "agentLookupPlaceholder": "Search by email…",
-    "agentLookupEmpty": "No matching agent.",
-    "agentLookupSelected": "Selected: {email}",
-    "blastRadiusTitle": "Blast radius preview",
-    "blastRadiusHint": "Read-only count of records that will be deleted. No data has been changed.",
-    "eraseButton": "Erase…",
-    "confirmTitle": "Permanently erase this data subject?",
-    "confirmBody": "This permanently deletes {ref}'s personal data across all collections (conversations, messages, lead context, reply edits, escalations, knowledge gaps, profile, storage). This cannot be undone. The audit log is retained (hashes only) as the legal record that erasure occurred.",
-    "typeToConfirmLabel": "Type \"{ref}\" to confirm",
-    "typeToConfirmMismatch": "The value you typed does not match. Please type the subject reference exactly.",
-    "confirmErase": "Erase permanently",
-    "cancel": "Cancel",
-    "requestQueued": "Erasure request queued. The sweep will complete remaining batches within 72 hours.",
-    "statusTitle": "Erasure Request Status",
-    "colSubject": "Subject",
-    "colType": "Type",
-    "colStatus": "Status",
-    "colRequestedAt": "Requested",
-    "colCompletedAt": "Completed",
-    "colSla": "SLA",
-    "statusPending": "Queued — the sweep will complete remaining batches.",
-    "statusInProgress": "In progress — sweep is processing batches.",
-    "statusComplete": "Erasure complete. Audit log retained.",
-    "statusFailed": "Erasure failed. Please retry.",
-    "slaMet": "Within 72h target",
-    "slaRemaining": "{n}h remaining",
-    "retry": "Retry",
-    "auditRetainedNote": "The audit log (hashes only) is retained as the legal record that erasure occurred."
-  },
   "flagQueue": {
     "navLabel": "Flagged",
     "pageTitle": "Flagged Conversations",
@@ -728,7 +679,6 @@
     "noAgents": "No agents to show yet."
   },
   "agentProfile": {
-    "cohortBadge": "Cohort: {cohort}",
     "tileActiveLeads": "Active leads",
     "tileEscalations": "Escalations",
     "tileKnowledgeGaps": "Knowledge gaps",
@@ -790,20 +740,6 @@
     "emptyBody": "Adjust the action, actor, or date filters to widen the search.",
     "genericError": "This view is still preparing. Try again in a few minutes."
   },
-  "adminPdpa": {
-    "policy": {
-      "dataResidency": "Data residency",
-      "piiPseudonymization": "PII pseudonymization",
-      "usageEventsTtl": "Usage-event retention",
-      "auditHashesOnly": "Audit log",
-      "erasureSla": "Erasure SLA"
-    },
-    "pageTitle": "PDPA settings",
-    "pageSubtitle": "Data-protection policy and the erasure workflow for this tenant.",
-    "policyTitle": "Data-protection policy",
-    "policyDescription": "Personal data is pseudonymized at the AI boundary and never logged. The audit log stores hashes only. Use the erasure flow to permanently delete a data subject's personal data.",
-    "openErasureCta": "Open erasure flow"
-  },
   "adminUsers": {
     "pageTitle": "Users",
     "pageSubtitle": "View all users and add new accounts.",
@@ -826,11 +762,6 @@
     "roleSeniorCoach": "Senior Coach",
     "roleAdmin": "Admin",
     "roleReadOnly": "Read-only",
-    "cohortLabel": "Cohort (optional)",
-    "cohortPlaceholder": "Select a cohort",
-    "cohortNone": "No cohort",
-    "cohortHint": "Assign this new agent to an intake batch to track ramp and performance together.",
-    "cohortEmptyHint": "No cohorts yet — create one on the Cohorts page first.",
     "submit": "Create user",
     "created": "User created.",
     "errors": {

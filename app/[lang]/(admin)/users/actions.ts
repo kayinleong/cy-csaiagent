@@ -24,10 +24,7 @@
  * sanctioned claim path. Email is PII: validated + passed to the Admin SDK
  * server-side, but NEVER logged and NEVER placed in the audit `raw` map.
  *
- * Cohort linkage (COH-02): for a new-agent, an optional cohortId is written onto
- * agentProfiles/{uid} so the agent joins an intake batch — this closes the
- * previously-orphaned write half of cohort membership (the cohort registry
- * shipped, but nothing ever assigned an agent to a cohort).
+ * No cohort is collected or written at creation time (quick-kayinleong-114).
  */
 
 import { cookies } from 'next/headers'
@@ -41,9 +38,7 @@ import {
 } from '@/src/firebase/auth'
 import { adminAuth } from '@/src/firebase/admin'
 import {
-  agentProfilesRef,
   rateBudgetsRef,
-  TENANT_ID,
   type RateBudgetDoc,
 } from '@/src/firebase/collections'
 import { adminDb } from '@/src/firebase/admin'
@@ -76,8 +71,6 @@ export interface CreateUserInput {
   password: string
   displayName?: string
   role: Role
-  /** Optional intake-batch assignment — only honored for the 'new-agent' role. */
-  cohortId?: string
 }
 
 /**
@@ -113,8 +106,7 @@ const MIN_PASSWORD_LENGTH = 6
  *   3. adminAuth.createUser({ email, password, displayName? }).
  *   4. setUserClaims(uid, role) — the SOLE sanctioned claim path (sets claims +
  *      users/{uid}; for new-agent also seeds agentProfiles/{uid}).
- *   5. new-agent only: if a cohort was chosen, write cohortId onto the profile.
- *   6. Audit `user-create` with role (+ cohortId) — NEVER the email (PII).
+ *   5. Audit `user-create` with role — NEVER the email (PII).
  */
 export async function createUser(input: CreateUserInput): Promise<CreateUserResult> {
   let user: Awaited<ReturnType<typeof requireUser>>
@@ -153,15 +145,7 @@ export async function createUser(input: CreateUserInput): Promise<CreateUserResu
     // for 'new-agent' it also seeds agentProfiles/{uid}.
     await setUserClaims(created.uid, input.role)
 
-    // COH-02: close the cohort write-gap. Only a new-agent has an agentProfiles
-    // doc (created by setUserClaims above), so cohort assignment is new-agent only.
-    if (input.role === 'new-agent' && input.cohortId) {
-      await agentProfilesRef()
-        .doc(created.uid)
-        .set({ tenantId: TENANT_ID, cohortId: input.cohortId }, { merge: true })
-    }
-
-    // Audit — role (+ cohortId) only. The email is PII and must never be hashed
+    // Audit — role only. The email is PII and must never be hashed
     // into the audit row or logged (CLAUDE.md secrets hygiene).
     await audit.log({
       actorUid: user.uid,
@@ -169,7 +153,6 @@ export async function createUser(input: CreateUserInput): Promise<CreateUserResu
       targetRef: `users/${created.uid}`,
       raw: {
         role: input.role,
-        ...(input.role === 'new-agent' && input.cohortId ? { cohortId: input.cohortId } : {}),
       },
     })
 

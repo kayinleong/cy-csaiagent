@@ -12,9 +12,9 @@
  * Per-role visibility (06-CONTEXT lock + RESEARCH sidebar example):
  *   - admin      → sees ALL 6 sections.
  *   - senior-coach → Home + Agents & Cohorts (+ Conversations escalations + coach
- *                    Analytics); NOT roles/erasure/integrations.
+ *                    Analytics); NOT roles.
  *   - read-only  → EXACTLY Home + Analytics (usage) + KB version-history read;
- *                  NOT inventory/conversations/roles/erasure/integrations/dashboard.
+ *                  NOT inventory/conversations/roles/dashboard.
  *   - the sidebar is UX-only; it is NEVER the security gate (the layout + rules are).
  *
  * RED-BY-DESIGN: `./app-sidebar-nav` does not exist yet (today the sidebar inlines a
@@ -96,6 +96,16 @@ describe('app-sidebar 6-section IA — section definitions (IA-01)', () => {
 })
 
 describe('app-sidebar role-filter — per-role visibility (RO-01 least-privilege)', () => {
+  it('no role sees the removed integrations / erasure / pdpaSettings nav items (quick-kayinleong-114)', async () => {
+    const { visibleSectionsForRole } = await loadNav()
+    for (const role of ['admin', 'senior-coach', 'read-only'] as unknown as Role[]) {
+      const keys = visibleItemKeys(visibleSectionsForRole!(role, LANG))
+      expect(keys).not.toContain('integrations')
+      expect(keys).not.toContain('erasure')
+      expect(keys).not.toContain('pdpaSettings')
+    }
+  })
+
   it('admin sees all six sections', async () => {
     const { visibleSectionsForRole } = await loadNav()
     const sections = visibleSectionsForRole!('admin', LANG)
@@ -133,19 +143,19 @@ describe('app-sidebar role-filter — per-role visibility (RO-01 least-privilege
   })
 })
 
-// ─── Phase-7 NAV-01: 8 net-new nav items, section placement + read-only blindness ──
+// ─── Phase-7 NAV-01: 7 net-new nav items, section placement + read-only blindness ──
 //
 // Phase 7 adds net-new nav items across 3 of the existing Phase-6 sections
 // (D-25): cohorts + agentProfiles + coachAssignment → Agents & Cohorts; flags →
-// Conversations & Escalations; auditLog + modelConfig + pdpaSettings → System &
+// Conversations & Escalations; auditLog + modelConfig → System &
 // Compliance. (daysToFirstClose has NO nav row — its tile lives on /usage.)
 //
-// CRITICAL (D-24): read-only sees NONE of the 8 new items — Phase 7 adds NO new
+// CRITICAL (D-24): read-only sees NONE of the 7 new items — Phase 7 adds NO new
 // read-only-visible surface (preserves the LOCKED Phase-6 least-privilege allow-list).
 // Coach-visible items (flags, agentProfiles) list ['admin','senior-coach'];
 // the rest are ['admin']. Nav filtering is UX-only — the server gate is the boundary.
 //
-// RED-BY-DESIGN: these 8 keys are not in the nav model until 07-06 ships them.
+// RED-BY-DESIGN: these 7 keys are not in the nav model until 07-06 ships them.
 
 // NOTE: 'daysToFirstClose' was REMOVED from the nav model (user IA dedup) — its
 // aggregate tile lives ON the /usage page, so the standalone deep-link nav entry was
@@ -157,7 +167,6 @@ const PHASE7_NAV_KEYS = [
   'flags',
   'auditLog',
   'modelConfig',
-  'pdpaSettings',
 ] as const
 
 const PHASE7_SECTION_PLACEMENT: Record<string, string> = {
@@ -167,7 +176,6 @@ const PHASE7_SECTION_PLACEMENT: Record<string, string> = {
   flags: 'conversations',
   auditLog: 'system',
   modelConfig: 'system',
-  pdpaSettings: 'system',
 }
 
 /** Map item key → its containing section key for a given role's visible sections. */
@@ -179,7 +187,7 @@ function itemSectionMap(sections: SectionShape[]): Record<string, string> {
   return map
 }
 
-describe('Phase-7 nav — 8 net-new items, placement + read-only blindness (NAV-01 / D-25 / D-24)', () => {
+describe('Phase-7 nav — 7 net-new items, placement + read-only blindness (NAV-01 / D-25 / D-24)', () => {
   it('admin sees all net-new items, each under its D-25 section', async () => {
     const { visibleSectionsForRole } = await loadNav()
     const sections = visibleSectionsForRole!('admin', LANG)
@@ -203,10 +211,9 @@ describe('Phase-7 nav — 8 net-new items, placement + read-only blindness (NAV-
     expect(keys).not.toContain('coachAssignment')
     expect(keys).not.toContain('auditLog')
     expect(keys).not.toContain('modelConfig')
-    expect(keys).not.toContain('pdpaSettings')
   })
 
-  it('read-only sees NONE of the 8 new Phase-7 items (D-24 — least-privilege LOCKED)', async () => {
+  it('read-only sees NONE of the 7 new Phase-7 items (D-24 — least-privilege LOCKED)', async () => {
     const { visibleSectionsForRole } = await loadNav()
     const keys = visibleItemKeys(visibleSectionsForRole!('read-only' as unknown as Role, LANG))
 
