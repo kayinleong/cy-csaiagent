@@ -114,3 +114,6 @@ next-env.d.ts
 # quick-kayinleong-112: sync backups hold the FULL project docs (minus the embedding), including
 # Skool write-ups with PIC contact details (D13). Never commit.
 /.planning/quick/quick-kayinleong-112/backups/
+
+# quick-kayinleong-116: pre-delete backups hold FULL documents (conversations, messages, KB docs), so they stay out of git.
+/.planning/quick/quick-kayinleong-116/backups/
