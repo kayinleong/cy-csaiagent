@@ -53,8 +53,10 @@ import {
   parseStreamError,
   parseMessageMetadata,
   isTextBlockEnd,
+  parseToolStart,
   TEXT_BLOCK_SEPARATOR,
 } from './decode-stream-chunk'
+import { nextProgress, type ProgressStage } from './answer-progress-stage'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -194,7 +196,21 @@ function useChatStream({
       content: text,
     }
     const nextMessages = [...messages, userMsg]
-    setMessages(nextMessages)
+    // The assistant placeholder exists from the moment the turn is sent and is PENDING until
+    // the turn ends, so the chat shows one progress card for the whole wait and never the
+    // model's narration or the half-typed envelope (quick-kayinleong-118). The request body
+    // below is built from `nextMessages`, so the placeholder is never sent to the server.
+    // Every path out of this function clears it — see the `finally` at the bottom.
+    const assistantMsgId = `assistant-${Date.now()}`
+    const assistantMsg: ChatMessage = {
+      id: assistantMsgId,
+      role: 'assistant',
+      content: '',
+      citations: [],
+      pending: true,
+      progress: { stage: 'reading' },
+    }
+    setMessages([...nextMessages, assistantMsg])
     setInput('')
     setIsStreaming(true)
 
@@ -264,17 +280,7 @@ function useChatStream({
         return
       }
 
-      // Add a placeholder assistant message to stream tokens into
-      const assistantMsgId = `assistant-${Date.now()}`
-      const assistantMsg: ChatMessage = {
-        id: assistantMsgId,
-        role: 'assistant',
-        content: '',
-        citations: [],
-      }
-      setMessages((prev) => [...prev, assistantMsg])
-
-      // Read the SSE stream incrementally
+      // Read the SSE stream incrementally (the pending placeholder was added at send time)
       const reader = response.body?.getReader()
       if (!reader) {
         setIsStreaming(false)
@@ -310,6 +316,19 @@ function useChatStream({
       // quick-048 never fired and the blocks welded together anyway.
       let sawTextBlockEnd = false
       let buffer = ''
+      // Where the card's progress is up to (quick-kayinleong-118). Driven by real stream
+      // events; only pushed into state when the stage or pillar actually changes, not per token.
+      let progressStage: ProgressStage = 'reading'
+      let progressPillar: 'coach' | 'finder' | 'reply' | undefined
+      const pushProgress = () => {
+        const stage = progressStage
+        const pillar = progressPillar
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantMsgId && m.pending ? { ...m, progress: { stage, pillar } } : m,
+          ),
+        )
+      }
       // Accumulate the full assistant text so we can decode a Reply/Finder turn's
       // structured-output JSON on completion (the card-variant decode bridge).
       let assistantContent = ''
@@ -339,6 +358,10 @@ function useChatStream({
           const meta = parseMessageMetadata(dataLine)
           if (meta) {
             if (meta.pillar) serverPillar = meta.pillar
+            if (meta.pillar && progressPillar !== meta.pillar) {
+              progressPillar = meta.pillar
+              pushProgress()
+            }
             if (meta.citations) serverCitations = meta.citations
             if (meta.kbMiss !== undefined) kbMiss = meta.kbMiss
             if (meta.truncated) truncated = true
@@ -360,6 +383,17 @@ function useChatStream({
           // A closed block means the next delta starts a new one.
           if (isTextBlockEnd(dataLine)) sawTextBlockEnd = true
 
+          // A tool call moves the progress card on (searching / details). The text is still
+          // accumulated below exactly as before — the decoders need it — it just is not shown.
+          const toolName = parseToolStart(dataLine)
+          if (toolName) {
+            const next = nextProgress(progressStage, { kind: 'tool', toolName })
+            if (next !== progressStage) {
+              progressStage = next
+              pushProgress()
+            }
+          }
+
           // Extract text delta, separating step boundaries.
           const textChunk = parseTextChunk(dataLine)
           if (textChunk) {
@@ -379,6 +413,12 @@ function useChatStream({
             rawAssistantContent += addition
             assistantContent = scrubPdpaTokens(rawAssistantContent, t('hiddenAmount'))
             const scrubbed = assistantContent
+            // Text after a tool ran means the answer itself is being written.
+            const afterText = nextProgress(progressStage, { kind: 'text' })
+            if (afterText !== progressStage) {
+              progressStage = afterText
+              pushProgress()
+            }
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantMsgId
@@ -556,6 +596,32 @@ function useChatStream({
       void err
       toast.error('Something went wrong. Please try again.')
     } finally {
+      // The one place a turn stops being pending, whatever way it ended: completed, stream
+      // error, truncated, 401/429/other non-OK, a thrown exception, or a missing body. A turn
+      // must never be left pending, or its card would spin forever and hide the answer.
+      //
+      // A placeholder that never received anything (a non-OK response, a sign-in bounce, a
+      // thrown fetch) is removed rather than shown as an empty bubble — the toast already told
+      // the agent what happened, as before this change. A stream failure wrote the error text
+      // into the bubble, so it has content and stays.
+      setMessages((prev) =>
+        prev
+          .filter(
+            (m) =>
+              !(
+                m.id === assistantMsgId &&
+                m.pending &&
+                m.content.length === 0 &&
+                !m.finderOutput &&
+                !m.replyOutput
+              ),
+          )
+          .map((m) =>
+            m.id === assistantMsgId && m.pending
+              ? { ...m, pending: false, progress: undefined }
+              : m,
+          ),
+      )
       setIsStreaming(false)
     }
   }, [input, isStreaming, messages, langOverride, t, bounceToSignIn])

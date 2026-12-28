@@ -7,7 +7,7 @@
  * Renders:
  *   - User messages: right-aligned bubble
  *   - Assistant messages: Card with answer text + citations as badge row (grounding proof)
- *   - Streaming indicator: "Thinking..." text while streaming
+ *   - Pending assistant turn: an AnswerProgress card in place of the content (quick-kayinleong-118)
  *
  * Citations (chunk IDs) are displayed as badge chips in the CardFooter.
  * This is the visible grounding proof — users see which KB chunks were cited.
@@ -22,6 +22,8 @@ import { cn } from '@/lib/utils'
 import { ReplyDraftCard } from './reply-draft-card'
 import { MatchList } from './match-list'
 import { MarkdownMessage } from './markdown-message'
+import { AnswerProgress } from './answer-progress'
+import type { AnswerProgressState } from './answer-progress-stage'
 import type { ReplyOutput } from '@/src/agents/reply/schema'
 import type { FinderOutput } from '@/src/agents/finder/schema'
 
@@ -56,6 +58,15 @@ export interface ChatMessage {
    * could quote it to a client believing it complete.
    */
   truncated?: boolean
+  /**
+   * The turn is still in flight (quick-kayinleong-118). While true the message renders as an
+   * AnswerProgress card and its `content` — the model's narration and the half-typed answer
+   * envelope — is never shown. Cleared on every path out of a turn; messages restored from
+   * history never carry it.
+   */
+  pending?: boolean
+  /** Where a pending turn is up to; drives the progress card's label. */
+  progress?: AnswerProgressState
 }
 
 interface MessageListProps {
@@ -101,7 +112,18 @@ export function MessageList({ messages, isStreaming, onAsk, className }: Message
         )}
 
         {messages.map((msg, i) =>
-          msg.role === 'user' ? (
+          msg.role === 'assistant' && msg.pending ? (
+            // In-flight assistant turn — an animated progress card instead of the content.
+            // The text that is streaming in is deliberately not rendered (quick-kayinleong-118).
+            <div
+              key={msg.id}
+              className="flex justify-start"
+              data-role="assistant"
+              data-pending="true"
+            >
+              <AnswerProgress stage={msg.progress?.stage} pillar={msg.progress?.pillar} />
+            </div>
+          ) : msg.role === 'user' ? (
             // User bubble — right-aligned, background accent
             <div
               key={msg.id}
@@ -205,37 +227,12 @@ export function MessageList({ messages, isStreaming, onAsk, className }: Message
           ),
         )}
 
-        {/* Streaming indicator — shown while the assistant is responding.
-            quick-kayinleong-046: was a single "Thinking…" line on `animate-pulse`, a 2s
-            opacity LOOP substituting for a progress signal, cutting hard to the first
-            token. Now three staggered dots with a blur-masked handoff (see
-            app/globals.css [data-slot='thinking']). The label is kept for screen
-            readers — the dots carry no meaning on their own. */}
-        {isStreaming && (
+        {/* Covers only the gap before an assistant message exists (the placeholder is created
+            when the turn is sent, so normally the pending card above is the one indicator).
+            quick-kayinleong-118 replaced the three "thinking" dots. */}
+        {isStreaming && !messages.some((m) => m.role === 'assistant' && m.pending) && (
           <div className="flex justify-start" data-streaming="true">
-            <div
-              data-slot="thinking"
-              className="flex items-center gap-1 px-1 py-1.5"
-              role="status"
-              aria-live="polite"
-            >
-              <span className="sr-only">Thinking…</span>
-              <span
-                data-slot="thinking-dot"
-                aria-hidden="true"
-                className="size-1.5 rounded-full bg-muted-foreground"
-              />
-              <span
-                data-slot="thinking-dot"
-                aria-hidden="true"
-                className="size-1.5 rounded-full bg-muted-foreground"
-              />
-              <span
-                data-slot="thinking-dot"
-                aria-hidden="true"
-                className="size-1.5 rounded-full bg-muted-foreground"
-              />
-            </div>
+            <AnswerProgress />
           </div>
         )}
       </div>

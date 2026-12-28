@@ -313,3 +313,29 @@ export function isTextBlockEnd(line: string): boolean {
     return false
   }
 }
+
+/**
+ * Parse a tool-call chunk and return the tool's name (quick-kayinleong-118).
+ *
+ * The progress card follows what the agent is really doing, and the stream says so: a tool
+ * call opens with `{"type":"tool-input-start","toolCallId":"…","toolName":"searchProjects"}`
+ * (ai@5.0.193 uiMessageChunkSchema, ai/dist/index.d.ts:1746) and later carries the finished
+ * input as `{"type":"tool-input-available","toolCallId":"…","toolName":"…","input":{…}}`
+ * (:1756). The first is the earliest signal; the second is accepted as a fallback for a
+ * provider/path that skips the start chunk.
+ *
+ * Returns null for every other chunk type (text, start, finish, error, tool-input-delta,
+ * tool-output-*) and for malformed lines or a missing/empty `toolName`.
+ */
+export function parseToolStart(line: string): string | null {
+  try {
+    const chunk = JSON.parse(line) as unknown
+    if (chunk === null || typeof chunk !== 'object') return null
+    const type = (chunk as { type?: unknown }).type
+    if (type !== 'tool-input-start' && type !== 'tool-input-available') return null
+    const name = (chunk as { toolName?: unknown }).toolName
+    return typeof name === 'string' && name.length > 0 ? name : null
+  } catch {
+    return null
+  }
+}

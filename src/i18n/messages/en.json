@@ -188,6 +188,20 @@
       "copied": "Copied. Paste it into WhatsApp.",
       "copyFailed": "Could not copy. Select the text and copy it instead.",
       "copyHint": "Copies the quick facts and links. The PIC and the WhatsApp group stay out."
+    },
+    "progress": {
+      "starting": "Understanding your request",
+      "finder": {
+        "reading": "Understanding your request",
+        "searching": "Searching D2 projects",
+        "details": "Checking project details",
+        "writing": "Preparing your shortlist"
+      },
+      "reply": {
+        "reading": "Reading the message",
+        "searching": "Checking D2 guidelines",
+        "writing": "Drafting a reply"
+      }
     }
   },
   "handoff": {

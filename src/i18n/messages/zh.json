@@ -190,6 +190,20 @@
       "copied": "已复制，可粘贴到 WhatsApp。",
       "copyFailed": "无法复制，请手动选择文本复制。",
       "copyHint": "复制项目速览和链接，不包括 PIC 和 WhatsApp 群组。"
+    },
+    "progress": {
+      "starting": "正在理解你的请求",
+      "finder": {
+        "reading": "正在理解你的请求",
+        "searching": "正在搜索 D2 项目",
+        "details": "正在查看项目详情",
+        "writing": "正在整理你的候选清单"
+      },
+      "reply": {
+        "reading": "正在阅读消息",
+        "searching": "正在查阅 D2 指南",
+        "writing": "正在起草回复"
+      }
     }
   },
   "handoff": {

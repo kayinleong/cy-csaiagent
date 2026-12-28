@@ -190,6 +190,20 @@
       "copied": "Disalin. Tampal ke WhatsApp.",
       "copyFailed": "Tidak dapat menyalin. Pilih teks dan salin sendiri.",
       "copyHint": "Menyalin fakta ringkas dan pautan. PIC dan kumpulan WhatsApp tidak disertakan."
+    },
+    "progress": {
+      "starting": "Memahami permintaan anda",
+      "finder": {
+        "reading": "Memahami permintaan anda",
+        "searching": "Mencari projek D2",
+        "details": "Menyemak butiran projek",
+        "writing": "Menyediakan senarai pilihan anda"
+      },
+      "reply": {
+        "reading": "Membaca mesej",
+        "searching": "Menyemak garis panduan D2",
+        "writing": "Menulis draf balasan"
+      }
     }
   },
   "handoff": {

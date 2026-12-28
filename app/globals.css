@@ -300,6 +300,40 @@
   }
 }
 
+/* quick-kayinleong-118 — answer progress card keyframes (see [data-slot='answer-progress']). */
+@keyframes answer-progress-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.8);
+  }
+}
+
+@keyframes answer-progress-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  60%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes answer-progress-label-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @layer components {
   [data-slot='thinking'] {
     opacity: 1;
@@ -322,6 +356,75 @@
   }
   [data-slot='thinking-dot']:nth-child(3) {
     animation-delay: 120ms;
+  }
+
+  /* ── Answer progress card — quick-kayinleong-118 ──────────────────────────
+     Replaces the in-flight answer so the model's narration and the half-typed
+     envelope are never on screen. Transform + opacity only; one ease-out curve for
+     the entrances, the same in-out curve as the thinking dots for the pulse loop.
+     One lime element (the mark); everything else is muted. The shimmer is a
+     translating overlay (not a background-position animation) so it stays on the
+     compositor. The old thinking-dot rules above are no longer rendered by the chat
+     but are left in place (shared keyframes, other surfaces may adopt them). */
+  [data-slot='answer-progress'] {
+    opacity: 1;
+    transform: translateY(0);
+    transition:
+      opacity var(--duration-popover) var(--ease-out-strong),
+      transform var(--duration-popover) var(--ease-out-strong);
+
+    @starting-style {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+
+  [data-slot='answer-progress-mark'] {
+    animation: answer-progress-pulse 1.4s var(--ease-in-out-strong) infinite;
+  }
+
+  [data-slot='answer-progress-label'],
+  [data-slot='answer-progress-line'] {
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* Re-mounted (keyed) on every stage change, so each new label fades up once. */
+  [data-slot='answer-progress-label'] {
+    animation: answer-progress-label-in var(--duration-popover) var(--ease-out-strong);
+  }
+
+  [data-slot='answer-progress-label']::after,
+  [data-slot='answer-progress-line']::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in oklab, var(--card) 65%, transparent),
+      transparent
+    );
+    transform: translateX(-100%);
+    animation: answer-progress-sweep 1.8s var(--ease-in-out-strong) infinite;
+  }
+  [data-slot='answer-progress-line']:nth-child(2)::after {
+    animation-delay: 120ms;
+  }
+  [data-slot='answer-progress-line']:nth-child(3)::after {
+    animation-delay: 240ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-slot='answer-progress-mark'],
+    [data-slot='answer-progress-label'],
+    [data-slot='answer-progress-label']::after,
+    [data-slot='answer-progress-line']::after {
+      animation: none;
+    }
+    [data-slot='answer-progress'] {
+      transition: none;
+    }
   }
 
   /* Scoped to data-latest so restoring a long transcript on refresh does not

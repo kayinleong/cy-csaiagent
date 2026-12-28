@@ -16,6 +16,7 @@ import {
   parseTextChunk,
   TEXT_BLOCK_SEPARATOR,
   isTextBlockEnd,
+  parseToolStart,
 } from './decode-stream-chunk'
 
 describe('parseTextDelta', () => {
@@ -346,5 +347,47 @@ describe('parseMessageMetadata: finderRows', () => {
     const meta = parseMessageMetadata(finish({ citations: ['c1'] }))
     expect(meta?.pillar).toBe('finder')
     expect(meta?.finderRows).toBeUndefined()
+  })
+})
+
+describe('parseToolStart (quick-kayinleong-118)', () => {
+  it('returns the tool name from a tool-input-start chunk', () => {
+    expect(
+      parseToolStart(
+        '{"type":"tool-input-start","toolCallId":"call_1","toolName":"searchProjects"}',
+      ),
+    ).toBe('searchProjects')
+    expect(
+      parseToolStart(
+        '{"type":"tool-input-start","toolCallId":"call_2","toolName":"projectDetail","dynamic":false}',
+      ),
+    ).toBe('projectDetail')
+  })
+
+  it('falls back to tool-input-available', () => {
+    expect(
+      parseToolStart(
+        '{"type":"tool-input-available","toolCallId":"call_1","toolName":"retrieveReplySop","input":{"query":"loan"}}',
+      ),
+    ).toBe('retrieveReplySop')
+  })
+
+  it('returns null for every other chunk type', () => {
+    expect(parseToolStart('{"type":"text-delta","id":"0","delta":"hi"}')).toBeNull()
+    expect(parseToolStart('{"type":"start","messageMetadata":{"pillar":"finder"}}')).toBeNull()
+    expect(parseToolStart('{"type":"finish"}')).toBeNull()
+    expect(
+      parseToolStart('{"type":"tool-input-delta","toolCallId":"call_1","inputTextDelta":"{"}'),
+    ).toBeNull()
+    expect(parseToolStart('{"type":"error","errorText":"boom"}')).toBeNull()
+  })
+
+  it('returns null for a missing or empty toolName and for garbage', () => {
+    expect(parseToolStart('{"type":"tool-input-start","toolCallId":"call_1"}')).toBeNull()
+    expect(parseToolStart('{"type":"tool-input-start","toolName":""}')).toBeNull()
+    expect(parseToolStart('{"type":"tool-input-start","toolName":7}')).toBeNull()
+    expect(parseToolStart('not json')).toBeNull()
+    expect(parseToolStart('null')).toBeNull()
+    expect(parseToolStart('')).toBeNull()
   })
 })
