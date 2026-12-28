@@ -12,6 +12,10 @@ import { adminDb } from '@/src/firebase/admin'
 import { bedroomsText } from '@/src/inventory/bedrooms'
 
 type Crit = { area?: string; priceMin?: number; priceMax?: number; bedrooms?: number[] }
+type Layout = { label?: string; bedrooms?: number | null; soldOut?: boolean; priceMinRM?: number | null; priceMaxRM?: number | null; grossMinRM?: number | null; grossMaxRM?: number | null }
+type Row = { projectId: string; name: string; alternative?: string; priceValue?: number; bedroomPriceRM?: number; bedroomPriceMaxRM?: number; bedroomLayoutLabel?: string; bedroomCount?: number; bedroomsText?: string; locationMatch?: string }
+type Envelope = { rows?: Row[]; answer?: string; draft?: { text?: string }; noSopMatch?: boolean; refusal?: { explanation?: string; nextSteps?: string[] }; summary?: { found?: string; suggestion?: string }; matches?: Array<{ rationale?: string }> }
+type Project = { status?: string; area?: string; priceValue?: number; bedrooms?: number; unitTypes?: Layout[] }
 const fmt = (n: unknown) => (typeof n === 'number' && n > 0 ? `RM${(n / 1e6).toFixed(n % 1e5 ? 3 : 2)}M` : '—')
 
 function moneyIn(text: string): number[] {
@@ -35,17 +39,17 @@ async function main() {
     const asst = msgs.docs.map((d) => d.data()).filter((m) => m.role === 'assistant').at(-1)
     if (!asst) { console.log('  no assistant message stored'); continue }
     console.log(`  route: ${asst.routeDecision}`)
-    let env: any = null
+    let env: Envelope | null = null
     try { env = JSON.parse(String(asst.content).trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')) } catch { console.log('  (not a JSON envelope) text:', String(asst.content).slice(0, 400)); continue }
-    const rows: any[] = env.rows ?? []
-    const prose = [env.draft?.text, env.noSopMatch ? 'NO_SOP_MATCH' : null, env.answer, env.refusal?.explanation, ...(env.refusal?.nextSteps ?? []), env.summary?.found, env.summary?.suggestion, ...(env.matches ?? []).map((m: any) => m.rationale)].filter(Boolean).join('\n')
+    const rows: Row[] = env.rows ?? []
+    const prose = [env.draft?.text, env.noSopMatch ? 'NO_SOP_MATCH' : null, env.answer, env.refusal?.explanation, ...(env.refusal?.nextSteps ?? []), env.summary?.found, env.summary?.suggestion, ...(env.matches ?? []).map((m) => m.rationale)].filter(Boolean).join('\n')
     const priceSet: number[] = []
     const c = run.criteria
     for (const r of rows) {
       const snap = await adminDb.collection('projects').doc(r.projectId).get()
-      const d: any = snap.data()
+      const d = snap.data() as Project | undefined
       if (!d) { console.log(`  ✗ ${r.name}: project not found`); continue }
-      const layouts: any[] = d.unitTypes ?? []
+      const layouts: Layout[] = d.unitTypes ?? []
       for (const u of layouts) for (const k of ['priceMinRM', 'priceMaxRM', 'grossMinRM', 'grossMaxRM']) if (u[k] > 0) priceSet.push(u[k])
       if (d.priceValue > 0) priceSet.push(d.priceValue)
       const shown = r.alternative === 'no_price' ? null : (r.bedroomPriceRM ?? r.priceValue)
